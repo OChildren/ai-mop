@@ -7,8 +7,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-import java.time.Duration;
-
 /**
  * Redisson 客户端配置（单机模式）
  *
@@ -51,11 +49,11 @@ public class RedissonConfig {
                 // 连接池大小，与 Lettuce 保持一致
                 .setConnectionPoolSize(20)
                 .setConnectionMinimumIdleSize(5)
-                .setIdleConnectionTimeout(Duration.ofMinutes(1))
-                .setConnectTimeout(Duration.ofSeconds(3))
-                .setTimeout(Duration.ofSeconds(3))
-                // 锁看门狗超时时间（默认 30000ms）
-                .setLockWatchdogTimeout(30000);
+                .setIdleConnectionTimeout(60_000)
+                .setConnectTimeout(3_000)
+                .setTimeout(3_000);
+        // 锁看门狗超时时间（默认 30000ms）—— 属于全局 Config，不在 SingleServerConfig 上
+        config.setLockWatchdogTimeout(30000L);
         return Redisson.create(config);
     }
 }
