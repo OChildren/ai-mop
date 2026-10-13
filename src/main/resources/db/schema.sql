@@ -1,0 +1,145 @@
+-- ============================================================
+-- AI-MOP 智能营销运营平台 · 初始化脚本
+-- 执行方式：容器首次启动时由 MySQL 自动执行
+-- 手工执行：mysql -uroot -p < schema.sql
+-- ============================================================
+
+CREATE DATABASE IF NOT EXISTS `ai_mop`
+    DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
+
+USE `ai_mop`;
+
+-- ============================================================
+-- 1. 用户表（存业务用户，登录用；后续可扩展为 RBAC 三表）
+-- ============================================================
+CREATE TABLE IF NOT EXISTS `t_user`
+(
+    id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '用户ID',
+    username    VARCHAR(50)     NOT NULL COMMENT '登录账号',
+    password    VARCHAR(100)    NOT NULL COMMENT 'BCrypt 加密后的密码',
+    nickname    VARCHAR(50)     NOT NULL COMMENT '昵称',
+    phone       VARCHAR(20)              DEFAULT NULL COMMENT '手机号',
+    email       VARCHAR(100)             DEFAULT NULL COMMENT '邮箱',
+    status      TINYINT         NOT NULL DEFAULT 1 COMMENT '状态 1=启用 0=禁用',
+    deleted     TINYINT         NOT NULL DEFAULT 0 COMMENT '逻辑删除 1=已删 0=正常',
+    create_time DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_username (username),
+    KEY idx_phone (phone)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT '用户表';
+
+-- ============================================================
+-- 2. 营销活动表（M2 模块核心表）
+--
+-- 【面试要点】索引设计思路：
+--   idx_status_time (status, create_time)
+--   → 覆盖最高频查询「按状态筛选 + 按创建时间倒序分页」
+--   → 联合索引遵循最左前缀原则
+-- ============================================================
+CREATE TABLE IF NOT EXISTS `t_activity`
+(
+    id              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '活动ID',
+    activity_name   VARCHAR(100)    NOT NULL COMMENT '活动名称',
+    activity_type   TINYINT         NOT NULL COMMENT '类型 1=满减 2=折扣 3=赠品 4=抽奖',
+    status          TINYINT         NOT NULL DEFAULT 0 COMMENT '状态 0=草稿 1=待审批 2=已通过 3=已驳回 4=进行中 5=已下线',
+    start_time      DATETIME                 DEFAULT NULL COMMENT '活动开始时间',
+    end_time        DATETIME                 DEFAULT NULL COMMENT '活动结束时间',
+    total_stock     INT             NOT NULL DEFAULT 0 COMMENT '总库存',
+    per_limit       INT             NOT NULL DEFAULT 1 COMMENT '每人限领数量',
+    creator_id      BIGINT UNSIGNED NOT NULL COMMENT '创建人ID',
+    audit_opinion   VARCHAR(500)             DEFAULT NULL COMMENT '审批意见',
+    deleted         TINYINT         NOT NULL DEFAULT 0 COMMENT '逻辑删除 1=已删 0=正常',
+    create_time     DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time     DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (id),
+    KEY idx_status_time (status, create_time),
+    KEY idx_creator (creator_id)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT '营销活动表';
+
+-- ============================================================
+-- 3. 优惠券领取记录表（M3 模块核心表）
+--
+-- 【面试要点】防超发的三道防线（数据库是最后一道）：
+--   ① Redis Lua 原子扣减库存    ← 性能层
+--   ② Redis Set 一人一单去重  ← 幂等层
+--   ③ 本表 UNIQUE(activity_id, user_id) ← 兜底层
+-- ============================================================
+CREATE TABLE IF NOT EXISTS `t_coupon_record`
+(
+    id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
+    activity_id  BIGINT UNSIGNED NOT NULL COMMENT '活动ID',
+    user_id      BIGINT UNSIGNED NOT NULL COMMENT '用户ID',
+    coupon_code  VARCHAR(64)    NOT NULL COMMENT '券码',
+    status       TINYINT         NOT NULL DEFAULT 0 COMMENT '状态 0=未使用 1=已使用 2=已过期',
+    receive_time DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '领取时间',
+    use_time     DATETIME                 DEFAULT NULL COMMENT '使用时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_activity_user (activity_id, user_id),
+    KEY idx_user_status (user_id, status),
+    KEY idx_coupon_code (coupon_code)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT '优惠券领取记录';
+
+-- ============================================================
+-- 4. AI 文案生成记录表（M5 模块）
+--
+-- 【面试要点】为什么单独一张表而不是复用通用日志？
+--   因为 AI 有「成本」属性，需要按用户/按模型/按场景做 Token 计量，
+--   这是普通业务日志表无法承载的维度。
+-- ============================================================
+CREATE TABLE IF NOT EXISTS `t_ai_generation`
+(
+    id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
+    user_id       BIGINT UNSIGNED NOT NULL COMMENT '发起用户ID',
+    biz_type      VARCHAR(32)     NOT NULL COMMENT '业务类型 copywriting/rag/agent',
+    model_name    VARCHAR(50)     NOT NULL COMMENT '模型名称',
+    prompt_text   TEXT COMMENT '输入提示词',
+    content       MEDIUMTEXT COMMENT '生成内容',
+    prompt_tokens INT             NOT NULL DEFAULT 0 COMMENT '输入 Token 数',
+    total_tokens  INT             NOT NULL DEFAULT 0 COMMENT '总 Token 数',
+    cost_micros   BIGINT          NOT NULL DEFAULT 0 COMMENT '成本（百万分之一元，便于整数存储）',
+    status        TINYINT         NOT NULL DEFAULT 0 COMMENT '状态 0=生成中 1=成功 2=失败',
+    error_msg     VARCHAR(1000)            DEFAULT NULL COMMENT '失败原因',
+    duration_ms   INT                      DEFAULT NULL COMMENT '耗时毫秒',
+    create_time   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (id),
+    KEY idx_user_time (user_id, create_time),
+    KEY idx_biz_status (biz_type, status)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT 'AI 生成记录';
+
+-- ============================================================
+-- 5. 操作日志表（配合 AOP 切面自动写入）
+-- ============================================================
+CREATE TABLE IF NOT EXISTS `t_oper_log`
+(
+    id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
+    user_id      BIGINT UNSIGNED          DEFAULT NULL COMMENT '操作人ID',
+    username     VARCHAR(50)              DEFAULT NULL COMMENT '操作人账号',
+    module       VARCHAR(50)     NOT NULL COMMENT '模块名',
+    operation    VARCHAR(50)     NOT NULL COMMENT '操作描述',
+    method       VARCHAR(200)    NOT NULL COMMENT '方法签名',
+    params       TEXT COMMENT '入参 JSON',
+    result       TEXT COMMENT '返回值摘要',
+    ip           VARCHAR(50)              DEFAULT NULL COMMENT '客户端IP',
+    cost_time    BIGINT                   DEFAULT NULL COMMENT '耗时毫秒',
+    success      TINYINT         NOT NULL DEFAULT 1 COMMENT '是否成功 1=是 0=否',
+    error_msg    VARCHAR(1000)            DEFAULT NULL COMMENT '异常信息',
+    create_time  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '操作时间',
+    PRIMARY KEY (id),
+    KEY idx_user_time (user_id, create_time),
+    KEY idx_module (module)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT '操作日志';
+
+-- ============================================================
+-- 初始化数据：内置两个账号，方便登录调试
+-- 密码统一为 admin123
+-- ============================================================
+INSERT INTO `t_user` (username, password, nickname, status)
+VALUES ('admin', '$2a$10$N.ZOn9G6/YLFixAOPMg/h.z7pCu6v2XyFDtC4g.jIjfBMM2ZkQ3xq', '系统管理员', 1),
+       ('test', '$2a$10$N.ZOn9G6/YLFixAOPMg/h.z7pCu6v2XyFDtC4g.jIjfBMM2ZkQ3xq', '测试账号', 1)
+ON DUPLICATE KEY UPDATE username = username;
