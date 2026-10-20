@@ -1,6 +1,17 @@
 # 忽略整个文件夹
 target/
-.idea/
+logs/
 
-# 通配符 * 匹配任意字符
+# IntelliJ IDEA：本地配置（含数据库连接、索引配置），不入库
+.idea/
+*.iml
+
+# 项目文档暂不入库
+docs/
+
+# 编译产物
 *.class
+
+# 日志与临时文件
+*.log
+*.tmp
