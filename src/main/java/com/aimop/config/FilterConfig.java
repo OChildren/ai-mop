@@ -44,7 +44,7 @@ public class FilterConfig {
         FilterRegistrationBean<JwtAuthFilter> registration = new FilterRegistrationBean<>();
         registration.setFilter(new JwtAuthFilter(jwtUtil, objectMapper, whiteList));
         //  所有接口都得走
-        registration.addUrlPatterns("/**");
+        registration.addUrlPatterns("/*");
         registration.setName("jwtAuthFilter");
         //  在traceId后执行,因为其中会用到traceId进行日志打印
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 10);
