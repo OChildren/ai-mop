@@ -57,6 +57,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             writeError(response, ResultCode.UNAUTHORIZED);
             return;
         }
+
         //  token成功拿出 开始解析
         Claims claims;
         try {
@@ -72,6 +73,14 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             writeError(response, ResultCode.UNAUTHORIZED);
             return;
         }
+        //  这里还需要校验 token 类型,为了防止有人使用 refreshToken 访问业务接口
+        if (! jwtUtil.isTokenType(claims, JwtUtil.TYPE_ACCESS)){
+            log.warn("Token 类型错误 | traceId={} | uri={} | tokenType = {}",
+                    MDC.get("traceId"), uri, jwtUtil.getTokenType(claims));
+            writeError(response, ResultCode.UNAUTHORIZED);
+            return;
+        }
+
         //  以上流程将Token验证完成 开始存入上下文
         try {
             LoginUser loginUser = new LoginUser(jwtUtil.getUserId(claims), jwtUtil.getUserName(claims), jwtUtil.getNickname(claims));

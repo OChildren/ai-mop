@@ -69,5 +69,7 @@ logging:
 jwt:
   secret: ${JWT_SECRET:9sKpR7tGzQwFdHgJkLmZaPcUeTyBnVxN5v8r2S6dF4gH7jK9lM1nP3qW5eR7tY9uI2oP4sD6fG8hJ0kL2mN4bV6cX8z}
   access-token-expire: 600000
+#  测试token过期时用到的 配置过期时间
+#  access-token-expire: 2000
   refresh-token-expire: 604800000
-  white-list: /test/**,/idea/**
+  white-list: /api/test/testJwt
