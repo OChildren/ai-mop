@@ -7,6 +7,7 @@ import com.aimop.common.result.Result;
 import com.aimop.common.result.ResultCode;
 import com.aimop.common.util.JwtUtil;
 import com.aimop.dto.ActivityCreateDTO;
+import com.aimop.util.UserContext;
 import io.jsonwebtoken.Claims;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
@@ -230,5 +231,13 @@ public class TestResultController {
         boolean isRefreshToken = jwtUtil.isTokenType(refreshTokenClaims, JwtUtil.TYPE_REFRESH);
         String tokenType = jwtUtil.getTokenType(refreshTokenClaims);
         return Result.success("isRefreshToken=" + isRefreshToken + " | tokenType=" + tokenType);
+    }
+
+    /**
+     * 新增一个验证 用户信息是否写入 userContext 中
+     */
+    @GetMapping("/whoami")
+    public Result<String> whoami(){
+        return Result.success("当前用户:userId=" + UserContext.getUserId() + " | userName=" + UserContext.getUserName());
     }
 }
