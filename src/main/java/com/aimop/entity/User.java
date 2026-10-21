@@ -44,8 +44,8 @@ public class User implements Serializable {
     private String email;
 
     /**
-     * 数据状态 涉及逻辑删除
-     * yml里面配置的是 1 为删除 0 为有效
+     * 业务状态
+     * 目前 1 是正常 0 禁用
      */
     private Integer status;
 

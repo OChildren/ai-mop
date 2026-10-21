@@ -26,6 +26,7 @@ public enum ResultCode {
     COUPON_SOLD_OUT(10004,"优惠券已被抢光"),
     USER_NOT_FOUND(10005,"用户不存在"),
     USER_OR_PASSWORD_ERROR(10006,"用户名或密码错误"),
+    USER_STATUS_ERROR(10007,"账号状态异常"),
 
     //  2xxxxx 参数校验
     PARAM_INVALID(20001,"请求参数不合法"),

@@ -3,21 +3,19 @@ package com.aimop.service.impl;
 import com.aimop.common.exception.BizException;
 import com.aimop.common.result.Result;
 import com.aimop.common.result.ResultCode;
+import com.aimop.common.util.JwtUtil;
 import com.aimop.dto.LoginDTO;
 import com.aimop.dto.LoginResultVO;
 import com.aimop.entity.User;
 import com.aimop.mapper.UserMapper;
 import com.aimop.service.AuthService;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.util.CollectionUtils;
-
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 
 @Slf4j
 @Service
@@ -25,6 +23,13 @@ public class AuthServiceImpl implements AuthService {
 
     @Resource
     private UserMapper userMapper;
+    @Resource
+    private JwtUtil jwtUtil;
+    @Resource
+    private PasswordEncoder passwordEncoder;
+
+    @Value("${jwt.access-token-expire}")
+    private Long accessTokenExpire;
 
 
     /**
@@ -32,38 +37,38 @@ public class AuthServiceImpl implements AuthService {
      */
     @Override
     public Result<LoginResultVO> login(LoginDTO loginDto) {
-        try {
-            //  拿到用户名
-            String username = loginDto.getUsername();
-            Map<String, Object> userSelectMap = new HashMap<>();
-            userSelectMap.put("username", username);
-            List<User> users = userMapper.selectByMap(userSelectMap);
-            //  由于username是唯一的,所以不为空的话 取第一条就行
-            if (CollectionUtils.isEmpty(users)) {
-                //  没有查询到用户 返回用户未找到
-                throw new BizException(ResultCode.USER_NOT_FOUND);
-            }
-            //  查询到了用户取出密码 进行与数据库密码的比对
-            String passwordByDB = users.get(0).getPassword();
-            //  用户输入的密码
-            String passwordByUserInput = loginDto.getPassword();
-            BCryptPasswordEncoder bCryptPasswordEncoder = new BCryptPasswordEncoder();
-            boolean matches = bCryptPasswordEncoder.matches(passwordByUserInput, passwordByDB);
-            if (!matches){
-                throw new BizException(ResultCode.USER_OR_PASSWORD_ERROR);
-            }
-            //  密码校验通过 校验账户是否正常
-
-
-            return null;
-
-        } catch (BizException e) {
-            log.warn("登录失败 | traceId={} | msg={}",MDC.get("traceId"),e.getMessage());
-            return Result.fail(e.getResultCode());
-        } catch (Exception e) {
-            log.error("登录系统异常 | traceId={} | errorMsg={}", MDC.get("traceId"), e.getMessage(), e);
-            return Result.fail(ResultCode.SYSTEM_ERROR);
+        //  拿到用户名
+        String username = loginDto.getUsername();
+        User user = userMapper.selectOne(new LambdaQueryWrapper<User>().eq(User::getUsername, username));
+        //  用户不存在时也返回"用户名或密码错误"，防止攻击者枚举系统里有哪些用户名
+        if (user == null) {
+            //  没有查询到用户 返回用户未找到
+            throw new BizException(ResultCode.USER_OR_PASSWORD_ERROR);
         }
+        //  查询到了用户取出密码 进行与数据库密码的比对
+        String passwordByDB = user.getPassword();
+        //  用户输入的密码
+        String passwordByUserInput = loginDto.getPassword();
+        boolean matches = passwordEncoder.matches(passwordByUserInput, passwordByDB);
+        if (!matches) {
+            throw new BizException(ResultCode.USER_OR_PASSWORD_ERROR);
+        }
+        //  密码校验通过 校验账户是否正常
+        if (!Integer.valueOf(1).equals(user.getStatus())) {
+            //  说明账号状态为异常
+            log.warn("账号状态异常 | traceId={} | username={} | status={}", MDC.get("traceId"), username, user.getStatus());
+            throw new BizException(ResultCode.USER_STATUS_ERROR);
+        }
+        //  账户状态正常 所有验证已完毕 开始签发token
+        String nickname = user.getNickname();
+        String accessToken = jwtUtil.generateAccessToken(user.getId(), username, nickname);
+        String refreshToken = jwtUtil.generateRefreshToken(user.getId(), username, nickname);
+        LoginResultVO loginResultVO = new LoginResultVO();
+        loginResultVO.setAccessToken(accessToken);
+        loginResultVO.setRefreshToken(refreshToken);
+        //  单位ms 毫秒
+        loginResultVO.setExpireIn(accessTokenExpire);
+        return Result.success(loginResultVO);
     }
 
     @Override

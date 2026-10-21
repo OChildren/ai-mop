@@ -72,4 +72,4 @@ jwt:
 #  测试token过期时用到的 配置过期时间
 #  access-token-expire: 2000
   refresh-token-expire: 604800000
-  white-list: /api/test/testJwt
+  white-list: /api/auth/login
