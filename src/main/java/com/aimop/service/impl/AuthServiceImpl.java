@@ -4,9 +4,7 @@ import com.aimop.common.exception.BizException;
 import com.aimop.common.result.Result;
 import com.aimop.common.result.ResultCode;
 import com.aimop.common.util.JwtUtil;
-import com.aimop.dto.LoginDTO;
-import com.aimop.dto.LoginResultVO;
-import com.aimop.dto.LogoutDTO;
+import com.aimop.dto.*;
 import com.aimop.entity.User;
 import com.aimop.mapper.UserMapper;
 import com.aimop.service.AuthService;
@@ -38,6 +36,8 @@ public class AuthServiceImpl implements AuthService {
 
     @Value("${jwt.access-token-expire}")
     private Long accessTokenExpire;
+    @Value("${jwt.redis-blacklist-key}")
+    private String jwtRedisBlacklistKey;
 
 
     /**
@@ -80,8 +80,50 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
-    public Result<LoginResultVO> refresh(String token) {
-        return null;
+    public Result<RefreshVO> refresh(RefreshDTO refreshDTO) {
+        //  拿到refreshToken
+        String refreshToken = refreshDTO.getRefreshToken();
+        //  解析验签
+        Claims claims = jwtUtil.parseToken(refreshToken);
+
+        //  判断是不是 refresh 类型
+        if (!jwtUtil.isTokenType(claims, JwtUtil.TYPE_REFRESH)) {
+            log.info("刷新 accessToken 异常 | traceId={} | msg=Token类型异常,当前Token类型为={}", MDC.get("traceId"), jwtUtil.getTokenType(claims));
+            throw new BizException(ResultCode.UNAUTHORIZED);
+        }
+
+        //  黑名单校验 登出后无法续签
+        //  先拿取 jti
+        String jti = jwtUtil.getJti(claims);
+        if (stringRedisTemplate.hasKey(jwtRedisBlacklistKey + jti)) {
+            log.info("RefreshToken已登出,拒绝刷新 | traceId={} | jti={}", MDC.get("traceId"), jti);
+            throw new BizException(ResultCode.UNAUTHORIZED);
+        }
+
+        //  然后再签发
+        //  我选择是查库,能及时判断出当前账号的状态,避免账号被冻结后,仍能访问业务接口最长长达7天
+        Long userId = jwtUtil.getUserId(claims);
+        User user = userMapper.selectOne(new LambdaQueryWrapper<User>().eq(User::getId, userId));
+        //  多加一段判断,防止用户登录后,管理员将账号逻辑删除,导致user为空的场景
+        if (user == null) {
+            log.info("用户不存在或已删除,拒绝刷新 | traceId={} | userId={}", MDC.get("traceId"), userId);
+            throw new BizException(ResultCode.USER_NOT_FOUND);
+        }
+        Integer status = user.getStatus();
+        if (!Integer.valueOf(1).equals(status)) {
+            //  账号状态异常
+            log.info("该账号状态异常,拒绝刷新 | traceId={} | status={}", MDC.get("traceId"), status);
+            throw new BizException(ResultCode.USER_STATUS_ERROR);
+        }
+
+        //  需要 Long userId, String userName, String nickName
+        String accessToken = jwtUtil.generateAccessToken(user.getId(), user.getUsername(), user.getNickname());
+        RefreshVO refreshVO = new RefreshVO();
+        refreshVO.setAccessToken(accessToken);
+        //  这里签发原refreshToken 而不签发新refreshToken 的原因是 防止用户无限期的访问业务
+        refreshVO.setRefreshToken(refreshToken);
+        refreshVO.setExpireIn(accessTokenExpire);
+        return Result.success(refreshVO);
     }
 
     @Override
@@ -103,8 +145,8 @@ public class AuthServiceImpl implements AuthService {
             //  TTL 秒
             long remainingSeconds = jwtUtil.getRemainingSeconds(claims);
             if (remainingSeconds > 0) {
-                stringRedisTemplate.opsForValue().set("jwt:blacklist:" + jti, "1", remainingSeconds, TimeUnit.SECONDS);
-                log.info("登出成功 | traceId={} | key={} | jti={}", MDC.get("traceId"), "jwt:blacklist:" + jti, jti);
+                stringRedisTemplate.opsForValue().set(jwtRedisBlacklistKey + jti, "1", remainingSeconds, TimeUnit.SECONDS);
+                log.info("写入黑名单成功 | traceId={} | key={} | jti={}", MDC.get("traceId"), jwtRedisBlacklistKey + jti, jti);
             }
         } catch (JwtException e) {
             log.info("Token写入黑名单异常 | traceId={} | message={}", MDC.get("traceId"), e.getMessage());

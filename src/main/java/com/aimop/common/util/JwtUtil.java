@@ -168,7 +168,7 @@ public class JwtUtil {
      * 提供一个包装方法进行 解密Token
      * 为的是 一些场景 可以不登录的情况下正常访问
      */
-    public Claims tryPassToken(String token) {
+    public Claims tryParseToken(String token) {
         try {
             return parseToken(token);
         } catch (ExpiredJwtException e) {

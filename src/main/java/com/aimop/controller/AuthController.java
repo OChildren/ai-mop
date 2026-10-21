@@ -1,9 +1,7 @@
 package com.aimop.controller;
 
 import com.aimop.common.result.Result;
-import com.aimop.dto.LoginDTO;
-import com.aimop.dto.LoginResultVO;
-import com.aimop.dto.LogoutDTO;
+import com.aimop.dto.*;
 import com.aimop.service.AuthService;
 import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
@@ -37,5 +35,11 @@ public class AuthController {
     @PostMapping("/logout")
     public Result<String> logout(@Valid @RequestBody LogoutDTO logoutDTO){
         return authService.logout(logoutDTO);
+    }
+
+
+    @PostMapping("/refresh")
+    public Result<RefreshVO> refresh(@Valid @RequestBody RefreshDTO refreshDTO){
+        return authService.refresh(refreshDTO);
     }
 }

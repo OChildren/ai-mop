@@ -180,8 +180,8 @@ public class TestResultController {
     public Result<HashMap<String, Object>> testJwt() {
         String accessToken = jwtUtil.generateAccessToken(1000L, "liuxy", "OChildren");
         String refreshToken = jwtUtil.generateRefreshToken(1000L, "liuxy", "OChildren");
-        Claims accessTokenClaims = jwtUtil.parseToken(accessToken);
-        Claims refreshTokenClaims = jwtUtil.parseToken(refreshToken);
+        Claims accessTokenClaims = jwtUtil.tryParseToken(accessToken);
+        Claims refreshTokenClaims = jwtUtil.tryParseToken(refreshToken);
         HashMap<String, Object> tokenInfo = new HashMap<>();
         tokenInfo.put("accessToken", accessToken);
         tokenInfo.put("refreshToken", refreshToken);
@@ -205,8 +205,8 @@ public class TestResultController {
      */
     @GetMapping("/tryPassToken")
     public Result<HashMap<String, Object>> tryPassToken(@RequestParam String accessToken, String refreshToken) {
-        Claims accessTokenClaims = jwtUtil.tryPassToken(accessToken);
-        Claims refreshTokenClaims = jwtUtil.tryPassToken(refreshToken);
+        Claims accessTokenClaims = jwtUtil.tryParseToken(accessToken);
+        Claims refreshTokenClaims = jwtUtil.tryParseToken(refreshToken);
         HashMap<String, Object> tokenInfo = new HashMap<>();
         tokenInfo.put("accessTokenClaims", accessTokenClaims);
         tokenInfo.put("refreshTokenClaims", refreshTokenClaims);
@@ -227,7 +227,7 @@ public class TestResultController {
      */
     @GetMapping("/checkTokenType")
     public Result<String> checkTokenType(@RequestParam String refreshToken) {
-        Claims refreshTokenClaims = jwtUtil.tryPassToken(refreshToken);
+        Claims refreshTokenClaims = jwtUtil.tryParseToken(refreshToken);
         boolean isRefreshToken = jwtUtil.isTokenType(refreshTokenClaims, JwtUtil.TYPE_REFRESH);
         String tokenType = jwtUtil.getTokenType(refreshTokenClaims);
         return Result.success("isRefreshToken=" + isRefreshToken + " | tokenType=" + tokenType);

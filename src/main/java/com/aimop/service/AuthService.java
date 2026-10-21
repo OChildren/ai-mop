@@ -1,9 +1,7 @@
 package com.aimop.service;
 
 import com.aimop.common.result.Result;
-import com.aimop.dto.LoginDTO;
-import com.aimop.dto.LoginResultVO;
-import com.aimop.dto.LogoutDTO;
+import com.aimop.dto.*;
 
 /**
  * 真实业务接口
@@ -20,10 +18,11 @@ public interface AuthService {
     /**
      * token刷新接口
      */
-    Result<LoginResultVO> refresh(String token);
+    Result<RefreshVO> refresh(RefreshDTO refreshDTO);
 
     /**
      * 登出接口
      */
     Result<String> logout(LogoutDTO logoutDTO);
+
 }
