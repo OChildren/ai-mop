@@ -16,6 +16,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.MDC;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.util.AntPathMatcher;
 import org.springframework.util.PathMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -31,12 +32,14 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     private final ObjectMapper objectMapper;
     private final List<String> whiteList;
     private final PathMatcher pathMatcher = new AntPathMatcher();
+    private final StringRedisTemplate stringRedisTemplate;
 
 
-    public JwtAuthFilter(JwtUtil jwtUtil, ObjectMapper objectMapper, List<String> whiteList) {
+    public JwtAuthFilter(JwtUtil jwtUtil, ObjectMapper objectMapper, List<String> whiteList, StringRedisTemplate stringRedisTemplate) {
         this.jwtUtil = jwtUtil;
         this.objectMapper = objectMapper;
         this.whiteList = whiteList;
+        this.stringRedisTemplate = stringRedisTemplate;
     }
 
     @Override
@@ -54,6 +57,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         String token = jwtUtil.resolveToken(request.getHeader("Authorization"));
         if (StringUtils.isEmpty(token)) {
             //  说明token是空的 返回请求需要认证的错误
+            log.warn("请求未携带Token | traceId={} | uri={}", MDC.get("traceId"), uri);
             writeError(response, ResultCode.UNAUTHORIZED);
             return;
         }
@@ -62,6 +66,12 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         Claims claims;
         try {
             claims = jwtUtil.parseToken(token);
+            //  2026年10月21日14:53:06 现在接入Redis黑名单查询,防止用已经登出的token继续访问业务接口
+            String jti = jwtUtil.getJti(claims);
+            if (stringRedisTemplate.hasKey("jwt:blacklist:" + jti)){
+                writeError(response, ResultCode.ALREADY_LOGOUT);
+                return;
+            }
         } catch (ExpiredJwtException e) {
             //  token 过期了
             log.warn("Token 已过期 | traceId={} | uri={}", MDC.get("traceId"), uri);

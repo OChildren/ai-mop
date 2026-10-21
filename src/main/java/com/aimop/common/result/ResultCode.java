@@ -36,6 +36,7 @@ public enum ResultCode {
     UNAUTHORIZED(30001,"未登录或登录已过期"),
     FORBIDDEN(30002,"无权执行此操作"),
     TOKEN_EXPIRED(30003,"登录已过期，请重新登录"),
+    ALREADY_LOGOUT(30004, "您已退出登录，请重新登录"),
 
     //  4xxxxx 限流熔断
     TOO_MANY_REQUESTS(40001,"请求过于频繁，请稍后再试"),

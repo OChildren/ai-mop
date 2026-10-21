@@ -3,6 +3,7 @@ package com.aimop.controller;
 import com.aimop.common.result.Result;
 import com.aimop.dto.LoginDTO;
 import com.aimop.dto.LoginResultVO;
+import com.aimop.dto.LogoutDTO;
 import com.aimop.service.AuthService;
 import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
@@ -27,5 +28,14 @@ public class AuthController {
     @PostMapping("/login")
     public Result<LoginResultVO> login(@Valid @RequestBody LoginDTO loginDTO){
         return authService.login(loginDTO);
+    }
+
+    /**
+     * 登出接口
+     * @return 登出结果
+     */
+    @PostMapping("/logout")
+    public Result<String> logout(@Valid @RequestBody LogoutDTO logoutDTO){
+        return authService.logout(logoutDTO);
     }
 }
