@@ -143,3 +143,22 @@ INSERT INTO `t_user` (username, password, nickname, status)
 VALUES ('admin', '$2a$10$N.ZOn9G6/YLFixAOPMg/h.z7pCu6v2XyFDtC4g.jIjfBMM2ZkQ3xq', '系统管理员', 1),
        ('test', '$2a$10$N.ZOn9G6/YLFixAOPMg/h.z7pCu6v2XyFDtC4g.jIjfBMM2ZkQ3xq', '测试账号', 1)
 ON DUPLICATE KEY UPDATE username = username;
+-- ============================================================
+-- 6. 活动审批流水表
+-- ============================================================
+CREATE TABLE IF NOT EXISTS `t_activity_audit_log`
+(
+    id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
+    activity_id   BIGINT UNSIGNED NOT NULL COMMENT '活动ID',
+    action        TINYINT         NOT NULL COMMENT '动作 1=提交 2=通过 3=驳回 4=上线 5=下线 6=重新编辑',
+    from_status   TINYINT         NOT NULL COMMENT '流转前状态',
+    to_status     TINYINT         NOT NULL COMMENT '流转后状态',
+    opinion       VARCHAR(500)             DEFAULT NULL COMMENT '审批意见',
+    auditor_id    BIGINT UNSIGNED NOT NULL COMMENT '操作人ID',
+    deleted       TINYINT         NOT NULL DEFAULT 0 COMMENT '逻辑删除',
+    create_time   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (id),
+    KEY idx_activity_id (activity_id),
+    KEY idx_auditor_time (auditor_id, create_time)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT '活动审批流水表';
