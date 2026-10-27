@@ -3,6 +3,7 @@ package com.aimop.config;
 
 import com.baomidou.mybatisplus.core.handlers.MetaObjectHandler;
 import org.apache.ibatis.reflection.MetaObject;
+import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
 
@@ -24,6 +25,7 @@ import java.time.LocalDateTime;
  *    <li>deleted     →  0</li>
  *  </ul>
  */
+@Component
 public class MyMetaObjectHandler implements MetaObjectHandler {
     /**
      * 插入时需要填充的内容

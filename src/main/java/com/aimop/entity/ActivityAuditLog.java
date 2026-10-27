@@ -25,6 +25,7 @@ public class ActivityAuditLog implements Serializable {
     private Integer fromStatus;
     private Integer toStatus;
     private String opinion;
+    //  操作人Id
     private Long auditorId;
     @TableLogic
     @JsonIgnore

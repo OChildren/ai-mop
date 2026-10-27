@@ -108,7 +108,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public Result<Void> handleNotReadable(HttpMessageNotReadableException e) {
-        log.warn("请求体格式异常 | traceId={}", MDC.get("traceId"));
+        log.warn("请求体格式异常 | traceId={}", MDC.get("traceId"),e);
         return Result.fail(ResultCode.PARAM_INVALID, "请求体格式错误, 请检查 JSON 格式");
     }
 
