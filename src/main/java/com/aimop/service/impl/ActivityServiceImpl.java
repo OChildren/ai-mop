@@ -1,5 +1,6 @@
 package com.aimop.service.impl;
 
+import com.aimop.annotation.OperationLog;
 import com.aimop.common.exception.BizException;
 import com.aimop.common.result.PageResult;
 import com.aimop.common.result.ResultCode;
@@ -41,6 +42,7 @@ public class ActivityServiceImpl implements ActivityService {
     ActivityAuditLogMapper activityAuditLogMapper;
 
 
+    @OperationLog(module = "活动管理", operation = "活动创建")
     @Override
     public Long create(ActivityCreateDTO dto) {
         LocalDateTime startTime = dto.getStartTime();
@@ -82,6 +84,7 @@ public class ActivityServiceImpl implements ActivityService {
      * @param id  活动编码
      * @param dto 活动审批信息
      */
+    @OperationLog(module = "活动管理", operation = "活动审批")
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void audit(Long id, ActivityAuditDTO dto) {

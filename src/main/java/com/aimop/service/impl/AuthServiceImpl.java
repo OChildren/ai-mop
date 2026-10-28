@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.util.concurrent.TimeUnit;
 
@@ -47,6 +48,11 @@ public class AuthServiceImpl implements AuthService {
     public Result<LoginResultVO> login(LoginDTO loginDto) {
         //  拿到用户名
         String username = loginDto.getUsername();
+        if (!StringUtils.hasText(username)){
+            throw new BizException(ResultCode.PARAM_MISSING);
+        }
+        // 统一小写：MySQL utf8mb4 默认排序规则大小写不敏感，显式转小写让行为明确
+        username = username.trim().toLowerCase();
         User user = userMapper.selectOne(new LambdaQueryWrapper<User>().eq(User::getUsername, username));
         //  用户不存在时也返回"用户名或密码错误"，防止攻击者枚举系统里有哪些用户名
         if (user == null) {
