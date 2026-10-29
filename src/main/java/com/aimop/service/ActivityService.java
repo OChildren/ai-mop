@@ -6,6 +6,8 @@ import com.aimop.dto.ActivityCreateDTO;
 import com.aimop.dto.ActivityQueryDTO;
 import com.aimop.entity.Activity;
 
+import java.io.OutputStream;
+
 /**
  * 活动相关接口
  */
@@ -30,4 +32,9 @@ public interface ActivityService {
      * 活动分页查询
      */
     PageResult<Activity> page(ActivityQueryDTO dto);
+
+    /**
+     * 活动数据导出
+     */
+    void export(ActivityQueryDTO dto, OutputStream outputStream);
 }

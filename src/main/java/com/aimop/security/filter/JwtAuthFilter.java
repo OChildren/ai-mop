@@ -65,7 +65,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         //  token成功拿出 开始解析
         Claims claims;
         try {
-            claims = jwtUtil.tryParseToken(token);
+            claims = jwtUtil.parseToken(token);
             //  2026年10月21日14:53:06 现在接入Redis黑名单查询,防止用已经登出的token继续访问业务接口
             String jti = jwtUtil.getJti(claims);
             if (stringRedisTemplate.hasKey("jwt:blacklist:" + jti)){

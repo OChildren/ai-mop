@@ -1,10 +1,12 @@
 package com.aimop.util;
 
+import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.streaming.SXSSFCell;
 import org.apache.poi.xssf.streaming.SXSSFRow;
 import org.apache.poi.xssf.streaming.SXSSFSheet;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
+import org.slf4j.MDC;
 
 import java.util.List;
 
@@ -24,6 +26,7 @@ import java.util.List;
  * 每个业务的表头和列定义不一样，这里只封装"创建 workbook / 写表头 / 写数据行"，
  * 业务特有的逻辑留在 Service 里。
  */
+@Slf4j
 public class ExcelUtil {
 
     public ExcelUtil() {
@@ -37,14 +40,14 @@ public class ExcelUtil {
     /**
      * 创建一个流式 workbook
      */
-    public static SXSSFWorkbook createWorkbook(){
+    public static SXSSFWorkbook createWorkbook() {
         return new SXSSFWorkbook(WINDOW_SIZE);
     }
 
     /**
      * 创建一个带样式的工作表格
      */
-    public static Sheet createSheet(SXSSFWorkbook workbook, String sheetName, List<String> headers){
+    public static Sheet createSheet(SXSSFWorkbook workbook, String sheetName, List<String> headers) {
         //  创建sheet
         SXSSFSheet sheet = workbook.createSheet(sheetName);
         //  确定 表头的样式
@@ -66,7 +69,7 @@ public class ExcelUtil {
         headerStyle.setBorderBottom(BorderStyle.THIN);
         //  取出首行
         SXSSFRow headerRow = sheet.createRow(0);
-        for (int i = 0; i < headers.size(); i++){
+        for (int i = 0; i < headers.size(); i++) {
             //  取出首行的每一个单元格
             SXSSFCell cell = headerRow.createCell(i);
             //  设置单元格的值
@@ -77,5 +80,50 @@ public class ExcelUtil {
         return sheet;
     }
 
+    /**
+     * 写行数据
+     *
+     * @param sheet    工作表
+     * @param rowIndex 行号
+     * @param values   单元格数据
+     */
+    public static void writeRow(Sheet sheet, int rowIndex, Object... values) {
+        //  创建行
+        Row row = sheet.createRow(rowIndex);
+        for (int i = 0; i < values.length; i++) {
+            Cell cell = row.createCell(i);
+            Object v = values[i];
+            if (v == null) {
+                cell.setBlank();
+            } else if (v instanceof Number a) {
+                cell.setCellValue(a.doubleValue());
+            } else if (v instanceof Boolean a) {
+                cell.setCellValue(a);
+            } else {
+                cell.setCellValue(v.toString());
+            }
+        }
+    }
+
+    /**
+     * 设置列宽
+     */
+    public static void setColumnWidth(Sheet sheet, int columIndex, int width){
+        sheet.setColumnWidth(columIndex, width * 256);
+    }
+    /**
+     * 重要 一定要释放 临时文件,
+     * 使用 SXSSF方式 会创建临时文件 不清理会有残留
+     */
+    public static void dispose(SXSSFWorkbook workbook){
+        if (workbook != null){
+            try{
+                workbook.dispose();
+            }catch (Exception e){
+                //  异常捕获仅打印日志 不进行后续处理 不能影响主流程
+                log.error("SXSSF临时文件清理失败 | traceId={} | errorMessage={}", MDC.get("traceId"), e.getMessage(), e);
+            }
+        }
+    }
 
 }

@@ -11,21 +11,27 @@ import com.aimop.entity.Activity;
 import com.aimop.entity.ActivityAuditLog;
 import com.aimop.enums.ActivityAction;
 import com.aimop.enums.ActivityStatus;
+import com.aimop.enums.ActivityType;
 import com.aimop.mapper.ActivityAuditLogMapper;
 import com.aimop.mapper.ActivityMapper;
 import com.aimop.service.ActivityService;
 import com.aimop.statemachine.ActivityStateMachine;
+import com.aimop.util.ExcelUtil;
 import com.aimop.util.UserContext;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.io.OutputStream;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Objects;
 
 @Slf4j
@@ -171,5 +177,98 @@ public class ActivityServiceImpl implements ActivityService {
         Page<Activity> page = new Page<>(dto.getPageNum(), dto.getPageSize());
         Page<Activity> activityPage = activityMapper.selectPage(page, wrapper);
         return new PageResult<>(activityPage.getRecords(), activityPage.getTotal(), activityPage.getCurrent(), activityPage.getSize());
+    }
+
+    @Override
+    @OperationLog(module = "活动管理", operation = "活动数据导出")
+    public void export(ActivityQueryDTO dto, OutputStream outputStream) {
+        //  分批查询
+        int batchSize = 1000;
+        int pageNo = 1;
+        //  通过工具创建流式导出
+        SXSSFWorkbook workbook = ExcelUtil.createWorkbook();
+        try {
+            //  创建sheet 填写表头
+            Sheet sheet = ExcelUtil.createSheet(workbook, "活动列表",
+                    List.of("活动ID", "活动名称", "类型", "状态", "活动开始时间",
+                            "活动结束时间", "总库存", "每人限领数量", "创建人ID", "审批意见"));
+            //  列宽
+            ExcelUtil.setColumnWidth(sheet, 0, 10);
+            ExcelUtil.setColumnWidth(sheet, 1, 30);
+            ExcelUtil.setColumnWidth(sheet, 4, 20);
+            ExcelUtil.setColumnWidth(sheet, 5, 20);
+            //  为什么从 1 开始 因为 0 是表头
+            int rowIndex = 1;
+            while (true) {
+                List<Activity> activities = queryBatch(dto, pageNo, batchSize);
+                if (activities.isEmpty()) {
+                    //  说明这一页没有查询到数据 跳出循环
+                    break;
+                }
+                //  不为空 开始调用方法 写入行数据
+                for (Activity activity : activities) {
+                    //  rowIndex++ 使用后自动 +1
+                    ExcelUtil.writeRow(sheet, rowIndex++,
+                            //  活动ID
+                            activity.getId(),
+                            //  活动名称
+                            activity.getActivityName(),
+                            //  类型 1=满减 2=折扣 3=赠品 4=抽奖
+                            ActivityType.activityName(activity.getActivityType()),
+                            //  状态
+                            ActivityStatus.of(activity.getStatus()).getMessage(),
+                            //  活动开始时间
+                            activity.getStartTime(),
+                            //  活动结束时间
+                            activity.getEndTime(),
+                            //  总库存
+                            activity.getTotalStock(),
+                            //  每人限领数量
+                            activity.getPerLimit(),
+                            //  创建人ID
+                            activity.getCreatorId(),
+                            //  审批意见
+                            activity.getAuditOpinion()
+                    );
+                }
+                pageNo++;
+            }
+            workbook.write(outputStream);
+            outputStream.flush();
+        } catch (Exception e) {
+            log.error("导出功能出现异常 | traceId={} | errorMessage={}", MDC.get("traceId"), e.getMessage(), e);
+            throw new BizException(ResultCode.SYSTEM_ERROR);
+        } finally {
+            //  无论成功与否 都要删除临时文件
+            ExcelUtil.dispose(workbook);
+        }
+    }
+
+
+    /**
+     * 提供一个 批量查询的接口
+     *
+     * @param dto       查询条件
+     * @param pageNo    页码
+     * @param batchSize 页面大小
+     * @return 查询结果
+     */
+    private List<Activity> queryBatch(ActivityQueryDTO dto, int pageNo, int batchSize) {
+        //  查询条件应和分页查询一致
+        LambdaQueryWrapper<Activity> wrapper = new LambdaQueryWrapper<Activity>()
+                //  通过 活动名称模糊查询
+                .like(StringUtils.hasText(dto.getActivityName()), Activity::getActivityName, dto.getActivityName())
+                //  通过 活动状态查询
+                .eq(dto.getStatus() != null, Activity::getStatus, dto.getStatus())
+                //  通过 活动类型查询
+                .eq(dto.getActivityType() != null, Activity::getActivityType, dto.getActivityType())
+                //  通过 创建人查询
+                .eq(dto.getCreatorId() != null, Activity::getCreatorId, dto.getCreatorId())
+                //  按照创建时间倒序排序
+                .orderByDesc(Activity::getCreateTime);
+        //  这里的 页码 和 页面大小 由方法传入
+        Page<Activity> page = new Page<>(pageNo, batchSize);
+        Page<Activity> activityPage = activityMapper.selectPage(page, wrapper);
+        return activityPage.getRecords();
     }
 }
