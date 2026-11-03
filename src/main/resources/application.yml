@@ -74,3 +74,8 @@ jwt:
   refresh-token-expire: 604800000
   white-list: /api/auth/login,/api/auth/logout,/api/auth/refresh
   redis-blacklist-key: 'jwt:blacklist:'
+
+cache:
+  activity:
+    detail-ttl: 1800
+    null-ttl: 60

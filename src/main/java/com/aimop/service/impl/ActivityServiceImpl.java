@@ -14,6 +14,7 @@ import com.aimop.enums.ActivityStatus;
 import com.aimop.enums.ActivityType;
 import com.aimop.mapper.ActivityAuditLogMapper;
 import com.aimop.mapper.ActivityMapper;
+import com.aimop.service.ActivityCacheService;
 import com.aimop.service.ActivityService;
 import com.aimop.statemachine.ActivityStateMachine;
 import com.aimop.util.ExcelUtil;
@@ -47,6 +48,9 @@ public class ActivityServiceImpl implements ActivityService {
     @Resource
     ActivityAuditLogMapper activityAuditLogMapper;
 
+    @Resource
+    ActivityCacheService activityCacheService;
+
 
     @OperationLog(module = "活动管理", operation = "活动创建")
     @Override
@@ -76,12 +80,36 @@ public class ActivityServiceImpl implements ActivityService {
             log.info("查询参数缺失 | traceId={}", MDC.get("traceId"));
             throw new BizException(ResultCode.PARAM_MISSING);
         }
-        Activity activity = activityMapper.selectById(id);
-        if (activity == null) {
-            log.info("活动不存在 | traceId={}", MDC.get("traceId"));
+        //  新加入查缓存内容
+        /**
+         * 会有三种情况
+         * 1.cacheActivity == null
+         * 2.cacheActivity.getId() == NULL_MARK_SIMPLE 要告知调用方活动不存在 请勿频繁查询
+         * 3.cacheActivity有正常的值
+         */
+        Activity cacheActivity = activityCacheService.get(id);
+        if (cacheActivity == null) {
+            //  缓存为null 查询db
+            Activity activity = activityMapper.selectById(id);
+            if (activity == null) {
+                //  db查询出来后 也为null 说明该活动 缓存中没有 db中也没有
+                //  写入缓存 防止有攻击频繁查询
+                activityCacheService.set(null, id);
+                log.info("活动不存在,写入NULL_MARK防止被频繁查询 | traceId={} | activityId={}", MDC.get("traceId"), id);
+                throw new BizException(ResultCode.ACTIVITY_NOT_FOUND);
+            } else {
+                //  活动存在 写入缓存返回查询的值
+                activityCacheService.set(activity, id);
+                return activity;
+            }
+        } else if (ActivityCacheServiceImpl.NULL_MARK_SIMPLE.equals(cacheActivity.getId())) {
+            //  说明不存在的活动被频繁查询
+            log.warn("不存在的活动正在被频繁查询 | traceId={} | activityId={}", MDC.get("traceId"), id);
             throw new BizException(ResultCode.ACTIVITY_NOT_FOUND);
+        } else {
+            //  有正常的活动值
+            return cacheActivity;
         }
-        return activity;
     }
 
     /**
@@ -110,8 +138,11 @@ public class ActivityServiceImpl implements ActivityService {
         Integer fromStatus = activity.getStatus();
         //  执行状态流转 用状态机
         activityStateMachine.execute(activity, dto.getAction(), dto);
-        //  更新活动
+        //  更新db的活动信息
         activityMapper.updateById(activity);
+        //  更新缓存中活动信息 遵循先更新db后更新缓存的原则,减少缓存不一致的窗口期
+        //  删除缓存活动内容
+        activityCacheService.delete(id);
         //  写入审批流转日志
         activityAuditLogMapper.insert(buildAuditLog(activity, dto, fromStatus));
     }
