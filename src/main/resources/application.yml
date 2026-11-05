@@ -56,6 +56,7 @@ mybatis-plus:
       logic-delete-field: deleted
       logic-delete-value: 1
       logic-not-delete-value: 0
+      insert-strategy: not_null
 
 knife4j:
   enable: true
@@ -79,3 +80,9 @@ cache:
   activity:
     detail-ttl: 1800
     null-ttl: 60
+    # 测试开关 关闭时 可以复现缓存穿透
+    null-cache-enabled: true
+    # 测试开关 关闭时 可以复现缓存雪崩
+    ttl-random-enabled: true
+    # 测试开关 互斥锁 可以复现缓存击穿
+    lock-enabled: true

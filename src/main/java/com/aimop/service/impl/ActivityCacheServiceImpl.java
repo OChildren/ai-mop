@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 
 @Slf4j
@@ -25,6 +26,19 @@ public class ActivityCacheServiceImpl implements ActivityCacheService {
 
     @Value("${cache.activity.null-ttl}")
     private Long nullTtl;
+
+    @Value("${cache.activity.null-cache-enabled}")
+    private Boolean nullCacheEnabled;
+
+    /**
+     * ttl随机值开关
+     * <p>
+     * 关闭时ttl为相同时间 复现缓存雪崩
+     * <p>
+     * 开启时ttl为相同时间+随机值 为了避免缓存雪崩
+     */
+    @Value("${cache.activity.ttl-random-enabled}")
+    private boolean ttlRandomEnable;
 
 
     // 首先定义一个缓存key的前缀
@@ -89,7 +103,7 @@ public class ActivityCacheServiceImpl implements ActivityCacheService {
      * <p>
      * 两种情况
      * <p>
-     * 1.正常Activity活动嘻嘻你
+     * 1.正常Activity活动
      * <p>
      * 2.Activity==null 说明 活动不存在 存NULL_MARK
      *
@@ -99,12 +113,17 @@ public class ActivityCacheServiceImpl implements ActivityCacheService {
     @Override
     public void set(Activity activity, Long id) {
         String key = buildKey(id);
+        long detailTtlRandom = 0L;
+        if (ttlRandomEnable) {
+            //  开启ttl随机值 实际生产中偏移值为 tll + 0%~20%
+            detailTtlRandom = ThreadLocalRandom.current().nextLong(0, detailTtl / 5);
+        }
         if (activity == null) {
             //  经过db查询后 确认活动不存在 写入一个短ttl的k-v到缓存中
             redisTemplate.opsForValue().set(key, NULL_MARK, nullTtl, TimeUnit.SECONDS);
-        }else {
+        } else {
             //  是正常的activity
-            redisTemplate.opsForValue().set(key, activity, detailTtl, TimeUnit.SECONDS);
+            redisTemplate.opsForValue().set(key, activity, detailTtl + detailTtlRandom, TimeUnit.SECONDS);
         }
     }
 

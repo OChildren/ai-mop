@@ -44,7 +44,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
-        log.info("JwtAuthFilter 执行了, uri={}, whiteList={}", request.getRequestURI(), whiteList);
+//        log.info("JwtAuthFilter 执行了, uri={}, whiteList={}", request.getRequestURI(), whiteList);
         //  验证路径和token 开始
         //  先从请求中拿出 uri
         String uri = request.getRequestURI();

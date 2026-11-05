@@ -25,7 +25,10 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -34,6 +37,7 @@ import java.io.OutputStream;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 
 @Slf4j
 @Service
@@ -50,6 +54,12 @@ public class ActivityServiceImpl implements ActivityService {
 
     @Resource
     ActivityCacheService activityCacheService;
+
+    @Resource
+    private RedissonClient redissonClient;
+
+    @Value("${cache.activity.lock-enabled}")
+    private boolean lockEnable;
 
 
     @OperationLog(module = "活动管理", operation = "活动创建")
@@ -80,35 +90,93 @@ public class ActivityServiceImpl implements ActivityService {
             log.info("查询参数缺失 | traceId={}", MDC.get("traceId"));
             throw new BizException(ResultCode.PARAM_MISSING);
         }
-        //  新加入查缓存内容
-        /**
-         * 会有三种情况
-         * 1.cacheActivity == null
-         * 2.cacheActivity.getId() == NULL_MARK_SIMPLE 要告知调用方活动不存在 请勿频繁查询
-         * 3.cacheActivity有正常的值
-         */
-        Activity cacheActivity = activityCacheService.get(id);
-        if (cacheActivity == null) {
-            //  缓存为null 查询db
-            Activity activity = activityMapper.selectById(id);
-            if (activity == null) {
-                //  db查询出来后 也为null 说明该活动 缓存中没有 db中也没有
-                //  写入缓存 防止有攻击频繁查询
-                activityCacheService.set(null, id);
-                log.info("活动不存在,写入NULL_MARK防止被频繁查询 | traceId={} | activityId={}", MDC.get("traceId"), id);
+        //  设置一个锁开关 来验证缓存击穿现象
+        if (lockEnable) {
+            //  启用互斥锁
+            //  新加入查缓存内容
+            /**
+             * 会有三种情况
+             * 1.cacheActivity == null
+             * 2.cacheActivity.getId() == NULL_MARK_SIMPLE 要告知调用方活动不存在 请勿频繁查询
+             * 3.cacheActivity有正常的值
+             */
+            Activity cacheActivity = activityCacheService.get(id);
+            if (cacheActivity == null) {
+                //  启用可重入互斥锁 解决缓存击穿问题 begin
+                //  缓存未命中
+                RLock lock = redissonClient.getLock("lock:activity:detail:" + id);
+                //  启用互斥锁 解决缓存击穿问题 end
+                try {
+                    if (!lock.tryLock(5, 10, TimeUnit.SECONDS)) {
+                        //  等待了5秒后 这里没拿到锁
+                        log.warn("获取缓存重建锁超时 | traceId={} | activityId={}", MDC.get("traceId"), id);
+                        throw new BizException(ResultCode.SYSTEM_ERROR);
+                    }
+                    //  双重缓存检查 到这里是拿到了锁 但是不确定在上方等待过程中 是否已经有线程拿到锁重建了缓存 所以这里再进行一次缓存查询;
+                    Activity activityCached = activityCacheService.get(id);
+                    if (activityCached != null) {
+                        if (ActivityCacheServiceImpl.NULL_MARK_SIMPLE.equals(activityCached.getId())) {
+                            //  说明不存在的活动被频繁查询
+                            throw new BizException(ResultCode.ACTIVITY_NOT_FOUND);
+                        }
+                        //  说明缓存成功直接返回
+                        return activityCached;
+                    }
+                    //  说明活动信息并没有写入缓存 此时查询db
+                    Activity activity = activityMapper.selectById(id);
+                    //  开始写入缓存
+                    if (activity == null) {
+                        //  说明活动为空 写入缓存 防止有攻击频繁查询
+                        activityCacheService.set(null, id);
+                        log.info("活动不存在,写入NULL_MARK防止被频繁查询 | traceId={} | activityId={}", MDC.get("traceId"), id);
+                        throw new BizException(ResultCode.ACTIVITY_NOT_FOUND);
+                    }
+                    //  活动存在 写入缓存返回查询的值
+                    activityCacheService.set(activity, id);
+                    return activity;
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    log.warn("系统异常 | traceId={} | errorMessage={}", MDC.get("traceId"), e.getMessage(), e);
+                    throw new BizException(ResultCode.SYSTEM_ERROR);
+                } finally {
+                    //  必须判断当前线程是否持有锁 如果持有锁需要释放
+                    if (lock.isHeldByCurrentThread()) {
+                        lock.unlock();
+                    }
+                }
+            } else if (ActivityCacheServiceImpl.NULL_MARK_SIMPLE.equals(cacheActivity.getId())) {
+                //  说明不存在的活动被频繁查询
+                log.warn("不存在的活动正在被频繁查询 | traceId={} | activityId={}", MDC.get("traceId"), id);
                 throw new BizException(ResultCode.ACTIVITY_NOT_FOUND);
             } else {
+                //  有正常的活动值
+                return cacheActivity;
+            }
+        } else {
+            //  关闭互斥锁
+            Activity cacheActivity = activityCacheService.get(id);
+            if (cacheActivity == null) {
+
+                //  说明活动信息并没有写入缓存 此时查询db
+                Activity activity = activityMapper.selectById(id);
+                //  开始写入缓存
+                if (activity == null) {
+                    //  说明活动为空 写入缓存 防止有攻击频繁查询
+                    activityCacheService.set(null, id);
+                    log.info("活动不存在,写入NULL_MARK防止被频繁查询 | traceId={} | activityId={}", MDC.get("traceId"), id);
+                    throw new BizException(ResultCode.ACTIVITY_NOT_FOUND);
+                }
                 //  活动存在 写入缓存返回查询的值
                 activityCacheService.set(activity, id);
                 return activity;
+            } else if (ActivityCacheServiceImpl.NULL_MARK_SIMPLE.equals(cacheActivity.getId())) {
+                //  说明不存在的活动被频繁查询
+                log.warn("不存在的活动正在被频繁查询 | traceId={} | activityId={}", MDC.get("traceId"), id);
+                throw new BizException(ResultCode.ACTIVITY_NOT_FOUND);
+            } else {
+                //  有正常的活动值
+                return cacheActivity;
             }
-        } else if (ActivityCacheServiceImpl.NULL_MARK_SIMPLE.equals(cacheActivity.getId())) {
-            //  说明不存在的活动被频繁查询
-            log.warn("不存在的活动正在被频繁查询 | traceId={} | activityId={}", MDC.get("traceId"), id);
-            throw new BizException(ResultCode.ACTIVITY_NOT_FOUND);
-        } else {
-            //  有正常的活动值
-            return cacheActivity;
         }
     }
 
