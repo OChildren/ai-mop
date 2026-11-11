@@ -8,8 +8,9 @@ import com.aimop.service.CouponService;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -25,14 +26,9 @@ public class CouponServiceImpl implements CouponService {
     @Resource
     private CouponRecordMapper couponRecordMapper;
 
-    /**
-     * Lua 脚本（启动时从 classpath 加载）
-     * 【为什么用 StringRedisTemplate 而不是 RedisTemplate】
-     * RedisTemplate 的 value 用 JSON 序列化 → Lua 拿到的 key 会变成 "\"coupon:stock:1\""（带引号）
-     * → 脚本永远找不到 key → 一直返回"库存不足"
-     */
-    private static final DefaultRedisScript<Long> RECEIVE_SCRIPT =
-            new DefaultRedisScript<>("classpath:lua/receive_coupon.lua", Long.class);
+
+    private static final RedisScript<Long> RECEIVE_SCRIPT =
+            RedisScript.of(new ClassPathResource("lua/receive_coupon.lua"), Long.class);
 
     /**
      * 库存 key 前缀 —— 花括号是 hash tag，保证同 slot
@@ -58,10 +54,14 @@ public class CouponServiceImpl implements CouponService {
          */
         try {
             //  初始化库存前要先判断 Redis里是否有该key
-            Boolean hasKey = stringRedisTemplate.hasKey(STOCK_KEY + activityId);
-            if (!hasKey) {
-                stringRedisTemplate.opsForValue().set(STOCK_KEY + activityId, String.valueOf(totalStock));
+            Boolean ok = stringRedisTemplate.opsForValue()
+                    .setIfAbsent(buildStockKey(activityId), String.valueOf(totalStock));
+            if (Boolean.TRUE.equals(ok)) {
+                log.info("活动库存初始化成功 | activityId={} | totalStock={}", activityId, totalStock);
+            } else {
+                log.info("活动库存已存在，跳过初始化 | activityId={}", activityId);
             }
+
         } catch (Exception e) {
             log.error("初始化库存失败 | traceId={} | activityId={} | errorMessage={}", MDC.get("traceId"), activityId, e.getMessage(), e);
             throw new BizException(ResultCode.SYSTEM_ERROR);
@@ -120,8 +120,8 @@ public class CouponServiceImpl implements CouponService {
          */
 
         //  拼接key
-        String stockKey = STOCK_KEY + activityId;
-        String receivedKey = RECEIVED_KEY + userId;
+        String stockKey = buildStockKey(activityId);
+        String receivedKey = buildReceivedKey(activityId);
         //  执行lua脚本
         long result = stringRedisTemplate.execute(
                 RECEIVE_SCRIPT,
@@ -131,9 +131,9 @@ public class CouponServiceImpl implements CouponService {
          * result结果有三种
          * 0=成功  1=库存不足  2=重复领取
          */
-        if (1 == result){
+        if (1 == result) {
             throw new BizException(ResultCode.COUPON_SOLD_OUT);
-        }else if (2 == result){
+        } else if (2 == result) {
             throw new BizException(ResultCode.COUPON_ALREADY_RECEIVED);
         }
         //  抢券成功 落表
@@ -150,17 +150,27 @@ public class CouponServiceImpl implements CouponService {
         couponRecord.setCouponCode(s);
         try {
             couponRecordMapper.insert(couponRecord);
-        }catch (Exception e){
+        } catch (Exception e) {
+            log.error("落表异常 | traceId={} | errorMessage={}", MDC.get("traceId"), e.getMessage(), e);
             //  如果落表出现异常 需要同步回滚Redis中已扣减的库存 和 删除标记的已领取记录
             stringRedisTemplate.opsForValue().increment(stockKey, 1);
-            stringRedisTemplate.opsForSet().remove(receivedKey, userId);
+            stringRedisTemplate.opsForSet().remove(receivedKey, String.valueOf(userId));
             throw new BizException(ResultCode.SYSTEM_ERROR);
         }
         return s;
     }
 
-    private String generateCouponCode(){
-        return UUID.randomUUID().toString().replace("-","");
+    private String buildStockKey(Long activityId) {
+        return "coupon:stock:{" + activityId + "}";
+    }
+
+    private String buildReceivedKey(Long activityId) {
+        return "coupon:received:{" + activityId + "}";
+    }
+
+
+    private String generateCouponCode() {
+        return UUID.randomUUID().toString().replace("-", "");
     }
 
 }

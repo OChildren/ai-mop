@@ -16,6 +16,7 @@ import com.aimop.mapper.ActivityAuditLogMapper;
 import com.aimop.mapper.ActivityMapper;
 import com.aimop.service.ActivityCacheService;
 import com.aimop.service.ActivityService;
+import com.aimop.service.CouponService;
 import com.aimop.statemachine.ActivityStateMachine;
 import com.aimop.util.ExcelUtil;
 import com.aimop.util.UserContext;
@@ -56,7 +57,10 @@ public class ActivityServiceImpl implements ActivityService {
     ActivityCacheService activityCacheService;
 
     @Resource
-    private RedissonClient redissonClient;
+    RedissonClient redissonClient;
+
+    @Resource
+    CouponService couponService;
 
     @Value("${cache.activity.lock-enabled}")
     private boolean lockEnable;
@@ -213,6 +217,11 @@ public class ActivityServiceImpl implements ActivityService {
         activityCacheService.delete(id);
         //  写入审批流转日志
         activityAuditLogMapper.insert(buildAuditLog(activity, dto, fromStatus));
+        //  新增 如果活动状态流转后是进行中 需要将活动的券的数量同步至Redis
+        if (ActivityStatus.PROCESSING.getCode().equals(activity.getStatus())) {
+            //  将券的数量同步至Redis
+            couponService.initStock(activity.getId(), activity.getTotalStock());
+        }
     }
 
     private void checkPermission(Activity activity, ActivityAuditDTO dto) {
