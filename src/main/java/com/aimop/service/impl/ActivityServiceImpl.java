@@ -94,6 +94,9 @@ public class ActivityServiceImpl implements ActivityService {
             log.info("查询参数缺失 | traceId={}", MDC.get("traceId"));
             throw new BizException(ResultCode.PARAM_MISSING);
         }
+
+        //  测试时需要开关 真正生产业务场景无需开关验证
+        lockEnable = true;
         //  设置一个锁开关 来验证缓存击穿现象
         if (lockEnable) {
             //  启用互斥锁
