@@ -4,6 +4,8 @@ import com.aimop.common.exception.BizException;
 import com.aimop.common.result.ResultCode;
 import com.aimop.entity.CouponRecord;
 import com.aimop.mapper.CouponRecordMapper;
+import com.aimop.mq.message.CouponReceivedMessage;
+import com.aimop.mq.producer.CouponMessageProducer;
 import com.aimop.service.CouponService;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -25,6 +27,8 @@ public class CouponServiceImpl implements CouponService {
     private StringRedisTemplate stringRedisTemplate;
     @Resource
     private CouponRecordMapper couponRecordMapper;
+    @Resource
+    private CouponMessageProducer couponMessageProducer;
 
 
     private static final RedisScript<Long> RECEIVE_SCRIPT =
@@ -144,7 +148,8 @@ public class CouponServiceImpl implements CouponService {
         //  未使用
         couponRecord.setStatus(0);
         //  领取时间 当前时间
-        couponRecord.setReceiveTime(LocalDateTime.now());
+        LocalDateTime now = LocalDateTime.now();
+        couponRecord.setReceiveTime(now);
         //  券码
         String s = generateCouponCode();
         couponRecord.setCouponCode(s);
@@ -157,6 +162,20 @@ public class CouponServiceImpl implements CouponService {
             stringRedisTemplate.opsForSet().remove(receivedKey, String.valueOf(userId));
             throw new BizException(ResultCode.SYSTEM_ERROR);
         }
+        //  这里要新加 优惠券领取成功之后 调用消息模拟发送通知短信
+        CouponReceivedMessage couponReceivedMessage = new CouponReceivedMessage();
+        //  券码ID
+        couponReceivedMessage.setCouponId(couponRecord.getId());
+        //  活动Id
+        couponReceivedMessage.setActivityId(activityId);
+        //  用户Id
+        couponReceivedMessage.setUserId(userId);
+        //  券码
+        couponReceivedMessage.setCouponCode(s);
+        //  领取时间
+        couponReceivedMessage.setReceiveTime(now);
+
+        couponMessageProducer.sendCouponReceived(couponReceivedMessage);
         return s;
     }
 

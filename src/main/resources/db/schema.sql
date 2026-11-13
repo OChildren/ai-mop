@@ -162,3 +162,23 @@ CREATE TABLE IF NOT EXISTS `t_activity_audit_log`
     KEY idx_activity_id (activity_id),
     KEY idx_auditor_time (auditor_id, create_time)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT '活动审批流水表';
+-- ============================================================
+-- 7. 优惠券领取结果消息通知记录表
+-- ============================================================
+CREATE TABLE IF NOT EXISTS `t_coupon_received_message`
+(
+    id             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
+    coupon_id      BIGINT UNSIGNED NOT NULL COMMENT '券记录ID',
+    activity_id    BIGINT UNSIGNED NOT NULL COMMENT '活动ID',
+    user_id        BIGINT UNSIGNED          DEFAULT NULL COMMENT '用户ID',
+    coupon_code    VARCHAR(200)                     COMMENT '券码',
+    receive_time   DATETIME                 DEFAULT NULL COMMENT '领取时间',
+    status         TINYINT         NOT NULL DEFAULT 0 COMMENT '状态 0=待重发 1=已成功 2=已放弃',
+    retry_count    INT             NOT NULL DEFAULT 0 COMMENT '已重试次数',
+    next_retry_time DATETIME                DEFAULT NULL COMMENT '下次重试时间',
+    create_time    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (id),
+    KEY idx_status_retry (status, next_retry_time)      -- ★ 定时任务按这个扫
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT '优惠券领取结果消息通知记录表';
