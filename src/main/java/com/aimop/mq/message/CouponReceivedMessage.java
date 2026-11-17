@@ -40,7 +40,4 @@ public class CouponReceivedMessage implements Serializable {
      */
     private LocalDateTime receiveTime;
 
-    /** 状态 0=待重发 1=已成功 2=已放弃 */
-    private Integer status;
-
 }
