@@ -182,3 +182,26 @@ CREATE TABLE IF NOT EXISTS `t_coupon_received_message`
     KEY idx_status_retry (status, next_retry_time)      -- ★ 定时任务按这个扫
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4 COMMENT '优惠券领取结果消息通知记录表';
+-- 【为什么幂等键选 coupon_id 而不是 msgId】
+-- msgId 只能挡住"同一条消息"被重投。
+-- 但 D2 的补偿表重发会产生【新 msgId】的同一条业务消息 → msgId 挡不住。
+-- coupon_id 是业务主键，任何来源的重复都指向同一个 coupon_id → 才能真正兜住。
+--
+-- 【为什么 unique 而不是"先查再插"]
+-- "先查后插"存在检查-执行竞态：两个线程同时查到 null → 都执行业务 → 业务做了两次。
+-- 唯一索引让 DB 做【原子判定】：insert 要么成功要么冲突，不需要先查。
+
+CREATE TABLE IF NOT EXISTS `t_coupon_notify_log`
+(
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
+    coupon_id     BIGINT UNSIGNED NOT NULL COMMENT '券ID —— ★幂等键',
+    user_id       BIGINT UNSIGNED          DEFAULT NULL COMMENT '用户ID',
+    coupon_code   VARCHAR(64)              DEFAULT NULL COMMENT '券码',
+    msg_id        VARCHAR(128)             DEFAULT NULL COMMENT 'MQ消息ID 仅便于排查不参与幂等',
+    notify_status TINYINT         NOT NULL DEFAULT 0 COMMENT '通知状态 0=已处理 1=处理中 2=处理失败',
+    create_time   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_coupon_id (coupon_id)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT '优惠券领取通知消费记录表（幂等表）';

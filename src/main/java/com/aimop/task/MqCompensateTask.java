@@ -9,6 +9,7 @@ import org.slf4j.MDC;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 
@@ -28,11 +29,6 @@ public class MqCompensateTask {
      */
     private static final long FIXED_DELAY = 30_000;
 
-    /**
-     * 锁最长持有时间（秒）—— 必须小于 FIXED_DELAY，否则上一轮没跑完下一轮又来了
-     */
-    private static final long LEASE_TIME = 25;
-
     @Resource
     private RedissonClient redissonClient;
 
@@ -45,10 +41,29 @@ public class MqCompensateTask {
      */
     @Scheduled(fixedDelay = FIXED_DELAY)
     public void resend() {
+        /*
+         * ★ 定时任务线程不经过 TraceIdFilter（那是 Servlet Filter，只管 HTTP 请求），
+         *   所以 MDC 里的 traceId 恒为 null。这里自己生成一个，
+         *   否则补偿任务的日志无法和上游请求串起来，排查时断链。
+         */
+        String traceId = "mq-compensate-" + UUID.randomUUID().toString().replace("-", "");
+        MDC.put("traceId", traceId);
         RLock lock = redissonClient.getLock(LOCK_KEY);
         try {
+            /*
+             * ★ 为什么用 tryLock(0, TimeUnit.SECONDS) 而不是 tryLock(0, 25, TimeUnit.SECONDS)
+             *
+             *   传了固定 leaseTime → Redisson 不启用看门狗续期（源码 RedissonLock:178
+             *   把 internalLockLeaseTime 覆盖成固定值），锁到期就释放，不管任务跑没跑完。
+             *
+             *   而 resendPending 单轮最坏耗时 = 100条 × 3秒发送超时 = 300 秒，
+             *   远超 25 秒 → 锁会在处理中途释放 → 另一实例捞到同一批记录 → 消息重复发送。
+             *
+             *   不传 leaseTime（重载 tryLock(waitTime, unit)）→ leaseTime=-1
+             *   → 启用看门狗自动续期，任务跑多久锁都持有，跑完再释放。
+             */
             //  抢不到锁无需等待 交给下个周期的定时任务
-            if (!(lock.tryLock(0, LEASE_TIME, TimeUnit.SECONDS))) {
+            if (!(lock.tryLock(0, TimeUnit.SECONDS))) {
                 log.debug("补偿锁被占用，跳过本轮 | traceId={}", MDC.get("traceId"));
                 return;
             }
@@ -66,6 +81,7 @@ public class MqCompensateTask {
             if (lock.isHeldByCurrentThread()) {
                 lock.unlock();
             }
+            MDC.remove("traceId");
         }
     }
 
@@ -74,7 +90,13 @@ public class MqCompensateTask {
      */
     @Scheduled(cron = "0 30 3 * * ?")
     public void clean() {
-        int cleaned = mqCompensateService.cleanFinished(7);
-        log.info("清理历史补偿记录 | 条数={}", cleaned);
+        String traceId = "mq-clean-" + UUID.randomUUID().toString().replace("-", "");
+        MDC.put("traceId", traceId);
+        try {
+            int cleaned = mqCompensateService.cleanFinished(7);
+            log.info("清理历史补偿记录 | 条数={} | traceId={}", cleaned, traceId);
+        } finally {
+            MDC.remove("traceId");
+        }
     }
 }

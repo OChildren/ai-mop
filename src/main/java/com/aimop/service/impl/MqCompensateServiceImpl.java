@@ -61,7 +61,9 @@ public class MqCompensateServiceImpl implements MqCompensateService {
             msg.setUserId(record.getUserId());
             msg.setReceiveTime(record.getReceiveTime());
             boolean ok = couponMessageProducer.trySend(msg);
-            Integer retryCount = record.getRetryCount();
+            //  兜底 null：retryCount 在 DB 是 NOT NULL DEFAULT 0，但不该依赖隐式约定
+            Integer retryCountObj = record.getRetryCount();
+            int retryCount = (retryCountObj == null) ? 0 : retryCountObj;
             if (ok) {
                 record.setStatus(1);
                 record.setRetryCount(retryCount + 1);

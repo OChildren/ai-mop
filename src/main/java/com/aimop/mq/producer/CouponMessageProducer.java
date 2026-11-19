@@ -66,6 +66,8 @@ public class CouponMessageProducer {
         record.setActivityId(msg.getActivityId());
         record.setUserId(msg.getUserId());
         record.setStatus(0);
+        //  显式赋初值，不依赖 DB 的 DEFAULT 0（insert-strategy=not_null 时 null 字段不参与 insert）
+        record.setRetryCount(0);
         record.setNextRetryTime(LocalDateTime.now());
         couponMessageRecordMapper.insert(record);
     }

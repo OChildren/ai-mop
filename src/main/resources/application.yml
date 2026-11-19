@@ -96,3 +96,10 @@ cache:
     ttl-random-enabled: true
     # 测试开关 互斥锁 可以复现缓存击穿
     lock-enabled: true
+
+mq:
+  # 测试开关：开启后，券码以 FAIL_ 开头的消息会故意抛异常
+  # 用途：验证「消费失败 → RocketMQ 自动重试 → 超限进死信队列 %DLQ%coupon_notify_group」
+  # ⚠️ 生产环境必须保持 false
+  fail-inject:
+    enabled: false
