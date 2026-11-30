@@ -45,4 +45,36 @@ public final class MqConstants {
      * 消费组：过期回收
      */
     public static final String GROUP_COUPON_EXPIRE = "coupon_expire_group";
+
+    // ==================== D4：营销触达（延迟消息 + 顺序消息）====================
+
+    /**
+     * Topic：营销触达消息
+     */
+    public static final String TOPIC_TOUCHPOINT = "touchpoint_topic";
+
+    /**
+     * Tag：触达通知
+     */
+    public static final String TAG_TOUCHPOINT = "touch";
+
+    /**
+     * 消费组：营销触达
+     */
+    public static final String GROUP_TOUCHPOINT = "touchpoint_group";
+
+    /**
+     * 触达类型：活动开始前提醒
+     */
+    public static final String TOUCH_TYPE_PREPARE = "PREPARE";
+
+    /**
+     * 触达类型：活动开始通知
+     */
+    public static final String TOUCH_TYPE_START = "START";
+
+    /**
+     * 触达类型：活动结束通知
+     */
+    public static final String TOUCH_TYPE_END = "END";
 }

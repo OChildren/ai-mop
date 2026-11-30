@@ -205,3 +205,36 @@ CREATE TABLE IF NOT EXISTS `t_coupon_notify_log`
     UNIQUE KEY uk_coupon_id (coupon_id)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4 COMMENT '优惠券领取通知消费记录表（幂等表）';
+
+-- ==================== D4：营销触达记录表 ====================
+--
+-- 【业务场景】活动开始前 N 分钟给已预约用户发提醒（延迟消息），
+--            活动开始/结束时发通知（顺序消息）。
+--
+-- 【两个索引的分工】
+--   uk_activity_user_type → 幂等：同一活动同一用户同一类型只建一条触达记录
+--                           （D3 幂等模式的延续，只是幂等键升级为复合键）
+--   idx_plan_status       → 定时任务按「计划触发时刻 + 状态」扫描待触发的记录
+--                           （兜底：Broker 侧延迟消息可能因未持久化级别而丢失）
+--
+-- 【为什么 plan_time 必须落表】
+--   延迟消息是「Broker 到点才投递」，但表里的记录才是真实数据源。
+--   如果只靠 Broker 的延迟消息，Broker 挂了消息就没了 —— 和 D2 强调的
+--   「补偿表能救发送失败，但救不了 Broker 内部丢失」是同一个道理。
+CREATE TABLE IF NOT EXISTS `t_activity_touchpoint`
+(
+    id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
+    activity_id BIGINT UNSIGNED NOT NULL COMMENT '活动ID',
+    user_id     BIGINT UNSIGNED NOT NULL COMMENT '用户ID',
+    touch_type  VARCHAR(32)     NOT NULL COMMENT '触达类型 PREPARE=开始前提醒 START=开始通知 END=结束通知',
+    plan_time   DATETIME        NOT NULL COMMENT '计划触发时刻',
+    send_time   DATETIME                 DEFAULT NULL COMMENT '实际发送时刻',
+    status      TINYINT         NOT NULL DEFAULT 0 COMMENT '状态 0=待触发 1=已触发 2=已取消',
+    msg_id      VARCHAR(128)             DEFAULT NULL COMMENT 'MQ消息ID 仅便于排查不参与幂等',
+    create_time DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_activity_user_type (activity_id, user_id, touch_type),
+    KEY idx_plan_status (plan_time, status)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT '活动营销触达记录表（延迟消息+顺序消息）';
