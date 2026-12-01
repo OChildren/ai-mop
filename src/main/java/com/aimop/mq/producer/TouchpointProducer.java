@@ -12,6 +12,8 @@ import org.springframework.messaging.Message;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.stereotype.Component;
 
+import java.util.UUID;
+
 /**
  * 营销触达生产者（D4）
  */
@@ -40,6 +42,7 @@ public class TouchpointProducer {
      */
     public SendResult sendDelay(TouchpointMessage msg, long delaySeconds) {
         try {
+            fillTraceId(msg);
             Message<TouchpointMessage> message = MessageBuilder.withPayload(msg).build();
             SendResult result = rocketMQTemplate.syncSendDelayTimeSeconds(
                     MqConstants.TOPIC_TOUCHPOINT + ":" + MqConstants.TAG_TOUCHPOINT,
@@ -76,6 +79,7 @@ public class TouchpointProducer {
      */
     public SendResult sendOrderly(TouchpointMessage msg, String hashKey) {
         try {
+            fillTraceId(msg);
             Message<TouchpointMessage> message = MessageBuilder.withPayload(msg).build();
             SendResult result = rocketMQTemplate.syncSendOrderly(
                     MqConstants.TOPIC_TOUCHPOINT + ":" + MqConstants.TAG_TOUCHPOINT,
@@ -93,5 +97,26 @@ public class TouchpointProducer {
                     MDC.get("traceId"), msg.getTouchpointId(), e.getMessage(), e);
             return null;
         }
+    }
+
+    /**
+     * ★ 在【发送前最后一刻】把当前线程的 traceId 写进消息体。
+     *
+     * <p>【为什么放在 Producer 而不是 Service】
+     * 所有发送出口都收敛在这里（延迟 / 顺序 / 兜底补发），统一注入就不会漏；
+     * 放 Service 的话，以后新增一个调用方忘了 set，链路就断了。
+     *
+     * <p>【MDC 里为什么可能没有值】
+     * HTTP 请求由 TraceIdFilter 塞值；定时任务由 MqCompensateTask / TouchpointTask
+     * 自己生成（如 mq-touchpoint-xxx）。两者都有值，但直接单测或别的入口可能没有，
+     * 所以兜底生成一个，保证每条消息都带得上链路标识。
+     */
+    private void fillTraceId(TouchpointMessage msg) {
+        String traceId = MDC.get("traceId");
+        if (traceId == null || traceId.isBlank()) {
+            traceId = "mq-touchpoint-" + UUID.randomUUID().toString().replace("-", "");
+            MDC.put("traceId", traceId);
+        }
+        msg.setTraceId(traceId);
     }
 }

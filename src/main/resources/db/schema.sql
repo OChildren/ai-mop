@@ -227,6 +227,7 @@ CREATE TABLE IF NOT EXISTS `t_activity_touchpoint`
     activity_id BIGINT UNSIGNED NOT NULL COMMENT '活动ID',
     user_id     BIGINT UNSIGNED NOT NULL COMMENT '用户ID',
     touch_type  VARCHAR(32)     NOT NULL COMMENT '触达类型 PREPARE=开始前提醒 START=开始通知 END=结束通知',
+    seq         INT             NOT NULL DEFAULT 1 COMMENT '序号 顺序消息每条独立一行 延迟消息固定为1',
     plan_time   DATETIME        NOT NULL COMMENT '计划触发时刻',
     send_time   DATETIME                 DEFAULT NULL COMMENT '实际发送时刻',
     status      TINYINT         NOT NULL DEFAULT 0 COMMENT '状态 0=待触发 1=已触发 2=已取消',
@@ -234,7 +235,10 @@ CREATE TABLE IF NOT EXISTS `t_activity_touchpoint`
     create_time DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     update_time DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
-    UNIQUE KEY uk_activity_user_type (activity_id, user_id, touch_type),
+    -- ★ 幂等键带 seq：顺序消息的每一条都是独立触达动作，必须各自占一行。
+    --   若只用 (activity_id,user_id,touch_type)，5 条顺序消息挤成 1 行，
+    --   消费端 CAS 把 status 0→1 后，后 4 条全被判为重复 → 顺序验证失效。
+    UNIQUE KEY uk_activity_user_seq (activity_id, user_id, touch_type, seq),
     KEY idx_plan_status (plan_time, status)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4 COMMENT '活动营销触达记录表（延迟消息+顺序消息）';

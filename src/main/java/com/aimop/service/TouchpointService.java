@@ -13,8 +13,9 @@ import com.aimop.entity.ActivityTouchpoint;
  * <ol>
  *   <li><b>先落表，再发消息</b>：D2 的教训 —— 先发后落表，进程崩溃会导致
  *       "触达记录丢失且消息也没发出去"，永远无法补偿。落表在前，至少有数据可追。</li>
- *   <li><b>幂等键是复合键</b>：(activity_id, user_id, touch_type)。
- *       幂等键 = 业务动作的唯一标识，这里一个触达动作由这三个字段共同确定。</li>
+ *   <li><b>幂等键是复合键</b>：(activity_id, user_id, touch_type, seq)。
+ *       seq 不可省 —— 顺序消息一批 N 条是 N 个独立动作，各自占一行；
+ *       少了 seq 会挤成一行，消费端状态一置位，后几条全被幂等误杀。</li>
  *   <li><b>延迟消息是"尽力而为"，落表才是"真实数据源"</b>：
  *       Broker 的延迟消息可能因持久化级别而丢失，所以 plan_time 必须落表，
  *       由定时任务扫描兜底补发。</li>

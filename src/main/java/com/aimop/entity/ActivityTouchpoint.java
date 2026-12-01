@@ -12,9 +12,9 @@ import java.time.LocalDateTime;
  *
  * <p>【这张表的两个索引】
  * <ul>
- *   <li>{@code uk_activity_user_type} → 幂等：同一活动同一用户同一类型只有一条触达记录。
- *       幂等键是【复合键】—— 一个触达动作由 (activity_id, user_id, touch_type) 共同确定。
- *       对比 D3 的 coupon_id 单列幂等，粒度更细。</li>
+ *   <li>{@code uk_activity_user_seq} → 幂等：(activity_id, user_id, touch_type, seq)。
+ *       带 seq 是因为顺序消息的每一条都是独立触达动作，各自占一行；
+ *       少一列就会让一批顺序消息挤成一行，后几条被幂等误杀。</li>
  *   <li>{@code idx_plan_status} → 定时任务按「计划触发时刻 + 状态」扫描待补发的记录。</li>
  * </ul>
  *
@@ -49,6 +49,12 @@ public class ActivityTouchpoint implements Serializable {
      * 触达类型 PREPARE=开始前提醒 START=开始通知 END=结束通知
      */
     private String touchType;
+
+    /**
+     * 序号 —— 顺序消息每条独立一行（1..N），延迟消息固定为 1。
+     * 参与唯一键，是顺序消息幂等粒度的一部分
+     */
+    private Integer seq;
 
     /**
      * 计划触发时刻 —— 延迟消息的到期时刻

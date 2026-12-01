@@ -53,23 +53,25 @@ public class MqTouchpointController {
             @RequestParam(defaultValue = "PREPARE") String touchType,
             @RequestParam(defaultValue = "10") long delaySeconds) {
 
-        LocalDateTime now = LocalDateTime.now();
         ActivityTouchpoint touchpoint = new ActivityTouchpoint();
         touchpoint.setActivityId(activityId);
         touchpoint.setUserId(userId);
         touchpoint.setTouchType(touchType);
-        //  计划触发时刻 = 现在 + 延迟时长
-        touchpoint.setPlanTime(now.plusSeconds(delaySeconds));
-        touchpoint.setStatus(0);
+        //  planTime / seq / status 全部由 Service 统一设置，Controller 不重复取时钟
 
         Long id = touchpointService.scheduleTouch(touchpoint, delaySeconds);
+        LocalDateTime planTime = touchpoint.getPlanTime();   // Service 回填，用于回显
 
         Map<String, Object> data = new HashMap<>();
         data.put("touchpointId", id);
-        data.put("下发时刻", now);
-        data.put("计划触发时刻", touchpoint.getPlanTime());
+        data.put("下发时刻", planTime.minusSeconds(delaySeconds));
+        data.put("计划触发时刻", planTime);
         data.put("延迟秒数", delaySeconds);
-        data.put("提示", "在 IDEA Console 观察消费时刻，在 DataGrip 对比 plan_time 与 send_time");
+        if (id != null && id < 0) {
+            data.put("提示", "延迟消息发送失败，记录已留存，等待兜底任务补发");
+        } else {
+            data.put("提示", "在 IDEA Console 观察消费时刻，在 DataGrip 对比 plan_time 与 send_time");
+        }
         log.info("下发延迟触达消息 | touchpointId={} | delaySeconds={} | planTime={}", id, delaySeconds, touchpoint.getPlanTime());
         return Result.success(data);
     }
