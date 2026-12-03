@@ -1,19 +1,54 @@
-#!/bin/bash
-# AI-MOP 应用启动脚本（M4-D2 定时补偿任务验证用）
-# 关键点：
-#  1. 用 Corretto 17 —— 项目 java.version=17，JDK23 编译产物可能有兼容问题
-#  2. 不用 mvn spring-boot:run —— 它会解析 test 作用域依赖，离线仓库里缺 jar 会失败
-#     改用 mvn dependency:build-classpath 生成 runtime classpath 后 java -cp 直接启动
-export JAVA_HOME="/c/Users/liuxy/.jdks/corretto-17.0.14"
-export PATH="$JAVA_HOME/bin:$PATH"
-MVN="/d/Environment/apache-maven-3.8.5-bin/apache-maven-3.8.5/bin/mvn"
-cd /d/ai-mop || exit 1
+#!/usr/bin/env bash
+# AI-MOP 启动脚本：编译项目后直接使用运行时 classpath 启动。
+# 适用于本地测试依赖不完整、无法使用 mvn spring-boot:run 的场景。
+set -euo pipefail
 
-# 编译（离线模式，本地仓库已有依赖）
-"$MVN" -q -o compile -DskipTests || exit 1
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="$SCRIPT_DIR"
 
-# 生成运行时类路径
-"$MVN" -q -o dependency:build-classpath -Dmdep.outputFile=/tmp/cp.txt -DincludeScope=runtime || exit 1
+# 可选读取 .env 并导出变量；.env 中的值会覆盖已有的同名环境变量。
+if [[ -f "$PROJECT_DIR/.env" ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  source "$PROJECT_DIR/.env"
+  set +a
+fi
 
-CP="target/classes;src/main/resources;$(cat /tmp/cp.txt)"
-exec "$JAVA_HOME/bin/java" -Dfile.encoding=UTF-8 -cp "$CP" com.aimop.AIMopApplication
+: "${JAVA_HOME:?请设置 JAVA_HOME，指向 JDK 17}"
+: "${MYSQL_PASSWORD:?请设置 MYSQL_PASSWORD，可在 .env 或运行环境中配置}"
+: "${JWT_SECRET:?请设置 JWT_SECRET，可在 .env 或运行环境中配置}"
+
+JAVA_BIN="${JAVA_HOME%/}/bin/java"
+MVN="${MVN:-mvn}"
+MAVEN_ARGS="${MAVEN_ARGS:--o}"
+MAIN_CLASS="${MAIN_CLASS:-com.aimop.AIMopApplication}"
+
+if [[ ! -x "$JAVA_BIN" && ! -f "$JAVA_BIN" ]]; then
+  echo "找不到 Java：$JAVA_BIN" >&2
+  exit 1
+fi
+
+if ! command -v "$MVN" >/dev/null 2>&1 && [[ ! -x "$MVN" ]]; then
+  echo "找不到 Maven：$MVN；请设置 MVN 环境变量" >&2
+  exit 1
+fi
+
+# Windows classpath 使用分号，Linux / macOS 使用冒号。
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) PATH_SEPARATOR=';' ;;
+  *) PATH_SEPARATOR=':' ;;
+esac
+
+cd "$PROJECT_DIR"
+
+# MAVEN_ARGS 允许覆盖默认的离线模式；需要联网时设置 MAVEN_ARGS=""
+# shellcheck disable=SC2086
+"$MVN" $MAVEN_ARGS -q compile -DskipTests
+# shellcheck disable=SC2086
+"$MVN" $MAVEN_ARGS -q dependency:build-classpath \
+  -Dmdep.outputFile="$PROJECT_DIR/target/runtime-classpath.txt" \
+  -DincludeScope=runtime
+
+CLASSPATH="target/classes${PATH_SEPARATOR}src/main/resources${PATH_SEPARATOR}$(cat "$PROJECT_DIR/target/runtime-classpath.txt")"
+
+exec "$JAVA_BIN" -Dfile.encoding=UTF-8 -cp "$CLASSPATH" "$MAIN_CLASS"
