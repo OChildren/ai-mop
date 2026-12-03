@@ -7,14 +7,15 @@
 #   3. 收到 20 条同一 couponId → 通知表只有 1 条
 #   4. 业务失败                → 幂等记录被删除，消息抛异常触发重投
 set -u
-export JAVA_HOME="/c/Users/liuxy/.jdks/corretto-17.0.14"
-export ROCKETMQ_HOME="D:/Environment/rocketmq-5.3.1"
-export MYSQL_PWD='LXY19971018lxy'
-MYSQL=/d/MySQLServer8.4/bin/mysql
-DB="ai_mop"
-LOG=/d/ai-mop/logs/ai-mop.log
+: "${MYSQL_PWD:?请先设置 MYSQL_PWD，再运行本脚本}"
+MYSQL_USER="${MYSQL_USER:-root}"
+MYSQL_HOST="${MYSQL_HOST:-127.0.0.1}"
+DB="${MYSQL_DATABASE:-ai_mop}"
+MYSQL="${MYSQL_BIN:-mysql}"
+APP_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LOG="${APP_LOG:-$APP_HOME/logs/ai-mop.log}"
 
-q() { $MYSQL -h127.0.0.1 -uroot -D $DB -N -B -e "$1" 2>/dev/null; }
+q() { "$MYSQL" -h"$MYSQL_HOST" -u"$MYSQL_USER" -D "$DB" -N -B -e "$1" 2>/dev/null; }
 cnt() { q "SELECT COUNT(*) FROM t_coupon_notify_log WHERE coupon_id=$1;"; }
 stat() { q "SELECT CONCAT(COUNT(*),'|',IFNULL(MAX(notify_status),-1)) FROM t_coupon_notify_log WHERE coupon_id=$1;"; }
 
@@ -75,7 +76,7 @@ q "INSERT INTO t_coupon_received_message
    VALUES (9002, 12004, 2, 'FAIL_IDEM', NOW(), 0, 0, NOW());"
 echo "  已插入 FAIL_IDEM（需先开启 mq.fail-inject.enabled 才能触发失败）"
 echo "  当前 fail-inject 配置:"
-grep -a -A2 "^mq:" /d/ai-mop/src/main/resources/application.yml | head -4
+grep -a -A2 "^mq:" "$APP_HOME/src/main/resources/application.yml" | head -4
 sleep 45
 echo "  通知表条数 = $(cnt 9002)"
 echo "  → 期望 0（失败时记录被删）"

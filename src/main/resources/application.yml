@@ -8,8 +8,9 @@ spring:
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://localhost:3306/ai_mop?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true
-    username: root
-    password: LXY19971018lxy
+    # 本地运行前设置 MYSQL_USER / MYSQL_PASSWORD / JWT_SECRET，示例见 .env.example
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PASSWORD}
     hikari:
       minimum-idle: 5
       maximum-pool-size: 20
@@ -78,7 +79,8 @@ logging:
     com.aimop: debug
 
 jwt:
-  secret: ${JWT_SECRET:9sKpR7tGzQwFdHgJkLmZaPcUeTyBnVxN5v8r2S6dF4gH7jK9lM1nP3qW5eR7tY9uI2oP4sD6fG8hJ0kL2mN4bV6cX8z}
+  # 不提供默认值：缺少环境变量时直接启动失败，避免把默认密钥带进公开仓库
+  secret: ${JWT_SECRET}
   access-token-expire: 600000
 #  测试token过期时用到的 配置过期时间
 #  access-token-expire: 2000

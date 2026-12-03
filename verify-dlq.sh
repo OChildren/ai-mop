@@ -22,16 +22,19 @@
 #   ⚠️ 这两个参数只在测试/演示时调小，生产要按业务容忍度设置。
 
 set -u
-export JAVA_HOME="/c/Users/liuxy/.jdks/corretto-17.0.14"
-export ROCKETMQ_HOME="D:/Environment/rocketmq-5.3.1"
-export MYSQL_PWD='LXY19971018lxy'
-MYSQL=/d/MySQLServer8.4/bin/mysql
-DB="ai_mop"
-LOG=/d/ai-mop/logs/ai-mop.log
+: "${JAVA_HOME:?请先设置 JAVA_HOME（JDK 17）}"
+: "${ROCKETMQ_HOME:?请先设置 ROCKETMQ_HOME（RocketMQ 安装目录）}"
+: "${MYSQL_PWD:?请先设置 MYSQL_PWD，再运行本脚本}"
+MYSQL_USER="${MYSQL_USER:-root}"
+MYSQL_HOST="${MYSQL_HOST:-127.0.0.1}"
+DB="${MYSQL_DATABASE:-ai_mop}"
+MYSQL="${MYSQL_BIN:-mysql}"
+APP_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LOG="${APP_LOG:-$APP_HOME/logs/ai-mop.log}"
 GROUP=coupon_notify_group
 DLQ_TOPIC="%DLQ%coupon_notify_group"
 
-q() { $MYSQL -h127.0.0.1 -uroot -D $DB -N -B -e "$1" 2>/dev/null; }
+q() { "$MYSQL" -h"$MYSQL_HOST" -u"$MYSQL_USER" -D "$DB" -N -B -e "$1" 2>/dev/null; }
 mq() { (cd "$ROCKETMQ_HOME" && "$JAVA_HOME/bin/java" -cp "conf;lib/*" org.apache.rocketmq.tools.command.MQAdminStartup "$@" 2>&1); }
 
 echo "############ 步骤 0：环境确认 ############"

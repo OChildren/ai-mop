@@ -2,12 +2,15 @@
 # M4-D2 定时补偿任务 —— 故障恢复闭环验证
 # 场景：MQ 挂掉 → 消息发不出去 → 补偿表落表并退避重试 → MQ 恢复 → 定时任务自动重发成功
 set -u
-export MYSQL_PWD='LXY19971018lxy'
-MYSQL=/d/MySQLServer8.4/bin/mysql
-DB="ai_mop"
-BROKER_PID_FILE=/tmp/rmq_broker_pid
+: "${MYSQL_PWD:?请先设置 MYSQL_PWD，再运行本脚本}"
+MYSQL_USER="${MYSQL_USER:-root}"
+MYSQL_HOST="${MYSQL_HOST:-127.0.0.1}"
+DB="${MYSQL_DATABASE:-ai_mop}"
+MYSQL="${MYSQL_BIN:-mysql}"
+TMP_DIR="${TMPDIR:-/tmp}"
+ROCKETMQ_START_BROKER="${ROCKETMQ_START_BROKER:-start-broker.sh}"
 
-q() { $MYSQL -h127.0.0.1 -uroot -D $DB -N -B -e "$1" 2>/dev/null; }
+q() { "$MYSQL" -h"$MYSQL_HOST" -u"$MYSQL_USER" -D "$DB" -N -B -e "$1" 2>/dev/null; }
 
 echo "############ 步骤0：环境确认 ############"
 date '+%H:%M:%S'
@@ -40,10 +43,10 @@ q "SELECT id, coupon_code, status, retry_count, next_retry_time FROM t_coupon_re
 
 echo ""
 echo "############ 步骤4：恢复 Broker ############"
-bash /d/Environment/rocketmq-5.3.1/start-broker.sh > /tmp/broker.out 2>&1 &
+bash "$ROCKETMQ_START_BROKER" > "$TMP_DIR/ai-mop-broker.out" 2>&1 &
 sleep 40
 netstat -ano 2>/dev/null | grep ":10911" | head -2
-grep -E "boot success" /tmp/broker.out | tail -1
+grep -E "boot success" "$TMP_DIR/ai-mop-broker.out" | tail -1
 
 echo ""
 echo "############ 步骤5：等退避时间到期 + 下一轮定时任务（最长 ~120s） ############"

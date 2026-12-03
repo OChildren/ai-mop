@@ -2,6 +2,11 @@
 target/
 logs/
 
+# 本地环境变量：含真实密码，不入库；.env.example 仅作模板
+.env
+.env.*
+!.env.example
+
 # IntelliJ IDEA：本地配置（含数据库连接、索引配置），不入库
 .idea/
 *.iml
