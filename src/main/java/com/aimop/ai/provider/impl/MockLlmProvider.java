@@ -3,6 +3,7 @@ package com.aimop.ai.provider.impl;
 import com.aimop.ai.model.LlmMessage;
 import com.aimop.ai.model.LlmRequest;
 import com.aimop.ai.model.LlmResult;
+import com.aimop.ai.model.StreamChunk;
 import com.aimop.ai.provider.LlmProvider;
 import com.aimop.common.exception.BizException;
 import com.aimop.common.result.ResultCode;
@@ -10,6 +11,7 @@ import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 @Component
 public class MockLlmProvider implements LlmProvider {
@@ -55,5 +57,13 @@ public class MockLlmProvider implements LlmProvider {
     @Override
     public String name() {
         return "mock";
+    }
+
+    @Override
+    public void stream(LlmRequest llmRequest, Consumer<StreamChunk> streamChunkConsumer) {
+        String lastUserContent = getString(llmRequest.messages());
+        streamChunkConsumer.accept(new StreamChunk("【流式 Mock 响应】", false));
+        streamChunkConsumer.accept(new StreamChunk("已收到：", false));
+        streamChunkConsumer.accept(new StreamChunk(lastUserContent, true));
     }
 }
