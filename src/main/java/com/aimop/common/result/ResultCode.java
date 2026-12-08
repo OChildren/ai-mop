@@ -27,6 +27,8 @@ public enum ResultCode {
     USER_NOT_FOUND(10005,"用户不存在"),
     USER_OR_PASSWORD_ERROR(10006,"用户名或密码错误"),
     USER_STATUS_ERROR(10007,"账号状态异常"),
+    AI_TASK_STATUS_ILLEGAL(10008,"AI任务状态非法"),
+
 
     //  2xxxxx 参数校验
     PARAM_INVALID(20001,"请求参数不合法"),

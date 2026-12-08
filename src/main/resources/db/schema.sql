@@ -40,19 +40,19 @@ CREATE TABLE IF NOT EXISTS `t_user`
 -- ============================================================
 CREATE TABLE IF NOT EXISTS `t_activity`
 (
-    id              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '活动ID',
-    activity_name   VARCHAR(100)    NOT NULL COMMENT '活动名称',
-    activity_type   TINYINT         NOT NULL COMMENT '类型 1=满减 2=折扣 3=赠品 4=抽奖',
-    status          TINYINT         NOT NULL DEFAULT 0 COMMENT '状态 0=草稿 1=待审批 2=已通过 3=已驳回 4=进行中 5=已下线',
-    start_time      DATETIME                 DEFAULT NULL COMMENT '活动开始时间',
-    end_time        DATETIME                 DEFAULT NULL COMMENT '活动结束时间',
-    total_stock     INT             NOT NULL DEFAULT 0 COMMENT '总库存',
-    per_limit       INT             NOT NULL DEFAULT 1 COMMENT '每人限领数量',
-    creator_id      BIGINT UNSIGNED NOT NULL COMMENT '创建人ID',
-    audit_opinion   VARCHAR(500)             DEFAULT NULL COMMENT '审批意见',
-    deleted         TINYINT         NOT NULL DEFAULT 0 COMMENT '逻辑删除 1=已删 0=正常',
-    create_time     DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    update_time     DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '活动ID',
+    activity_name VARCHAR(100)    NOT NULL COMMENT '活动名称',
+    activity_type TINYINT         NOT NULL COMMENT '类型 1=满减 2=折扣 3=赠品 4=抽奖',
+    status        TINYINT         NOT NULL DEFAULT 0 COMMENT '状态 0=草稿 1=待审批 2=已通过 3=已驳回 4=进行中 5=已下线',
+    start_time    DATETIME                 DEFAULT NULL COMMENT '活动开始时间',
+    end_time      DATETIME                 DEFAULT NULL COMMENT '活动结束时间',
+    total_stock   INT             NOT NULL DEFAULT 0 COMMENT '总库存',
+    per_limit     INT             NOT NULL DEFAULT 1 COMMENT '每人限领数量',
+    creator_id    BIGINT UNSIGNED NOT NULL COMMENT '创建人ID',
+    audit_opinion VARCHAR(500)             DEFAULT NULL COMMENT '审批意见',
+    deleted       TINYINT         NOT NULL DEFAULT 0 COMMENT '逻辑删除 1=已删 0=正常',
+    create_time   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
     KEY idx_status_time (status, create_time),
     KEY idx_creator (creator_id)
@@ -72,7 +72,7 @@ CREATE TABLE IF NOT EXISTS `t_coupon_record`
     id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
     activity_id  BIGINT UNSIGNED NOT NULL COMMENT '活动ID',
     user_id      BIGINT UNSIGNED NOT NULL COMMENT '用户ID',
-    coupon_code  VARCHAR(64)    NOT NULL COMMENT '券码',
+    coupon_code  VARCHAR(64)     NOT NULL COMMENT '券码',
     status       TINYINT         NOT NULL DEFAULT 0 COMMENT '状态 0=未使用 1=已使用 2=已过期',
     receive_time DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '领取时间',
     use_time     DATETIME                 DEFAULT NULL COMMENT '使用时间',
@@ -93,6 +93,7 @@ CREATE TABLE IF NOT EXISTS `t_coupon_record`
 CREATE TABLE IF NOT EXISTS `t_ai_generation`
 (
     id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
+    task_no       VARCHAR(32)     NOT NULL COMMENT '对外任务号，客户端凭此查询',
     user_id       BIGINT UNSIGNED NOT NULL COMMENT '发起用户ID',
     biz_type      VARCHAR(32)     NOT NULL COMMENT '业务类型 copywriting/rag/agent',
     model_name    VARCHAR(50)     NOT NULL COMMENT '模型名称',
@@ -101,11 +102,13 @@ CREATE TABLE IF NOT EXISTS `t_ai_generation`
     prompt_tokens INT             NOT NULL DEFAULT 0 COMMENT '输入 Token 数',
     total_tokens  INT             NOT NULL DEFAULT 0 COMMENT '总 Token 数',
     cost_micros   BIGINT          NOT NULL DEFAULT 0 COMMENT '成本（百万分之一元，便于整数存储）',
-    status        TINYINT         NOT NULL DEFAULT 0 COMMENT '状态 0=生成中 1=成功 2=失败',
+    status        TINYINT         NOT NULL DEFAULT 0 COMMENT '状态 0=待执行 1=执行中 2=成功 3=失败',
     error_msg     VARCHAR(1000)            DEFAULT NULL COMMENT '失败原因',
     duration_ms   INT                      DEFAULT NULL COMMENT '耗时毫秒',
     create_time   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
+    UNIQUE KEY `uk_task_no` (`task_no`),
     KEY idx_user_time (user_id, create_time),
     KEY idx_biz_status (biz_type, status)
 ) ENGINE = InnoDB
@@ -116,19 +119,19 @@ CREATE TABLE IF NOT EXISTS `t_ai_generation`
 -- ============================================================
 CREATE TABLE IF NOT EXISTS `t_oper_log`
 (
-    id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
-    user_id      BIGINT UNSIGNED          DEFAULT NULL COMMENT '操作人ID',
-    username     VARCHAR(50)              DEFAULT NULL COMMENT '操作人账号',
-    module       VARCHAR(50)     NOT NULL COMMENT '模块名',
-    operation    VARCHAR(50)     NOT NULL COMMENT '操作描述',
-    method       VARCHAR(200)    NOT NULL COMMENT '方法签名',
-    params       TEXT COMMENT '入参 JSON',
-    result       TEXT COMMENT '返回值摘要',
-    ip           VARCHAR(50)              DEFAULT NULL COMMENT '客户端IP',
-    cost_time    BIGINT                   DEFAULT NULL COMMENT '耗时毫秒',
-    success      TINYINT         NOT NULL DEFAULT 1 COMMENT '是否成功 1=是 0=否',
-    error_msg    VARCHAR(1000)            DEFAULT NULL COMMENT '异常信息',
-    create_time  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '操作时间',
+    id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
+    user_id     BIGINT UNSIGNED          DEFAULT NULL COMMENT '操作人ID',
+    username    VARCHAR(50)              DEFAULT NULL COMMENT '操作人账号',
+    module      VARCHAR(50)     NOT NULL COMMENT '模块名',
+    operation   VARCHAR(50)     NOT NULL COMMENT '操作描述',
+    method      VARCHAR(200)    NOT NULL COMMENT '方法签名',
+    params      TEXT COMMENT '入参 JSON',
+    result      TEXT COMMENT '返回值摘要',
+    ip          VARCHAR(50)              DEFAULT NULL COMMENT '客户端IP',
+    cost_time   BIGINT                   DEFAULT NULL COMMENT '耗时毫秒',
+    success     TINYINT         NOT NULL DEFAULT 1 COMMENT '是否成功 1=是 0=否',
+    error_msg   VARCHAR(1000)            DEFAULT NULL COMMENT '异常信息',
+    create_time DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '操作时间',
     PRIMARY KEY (id),
     KEY idx_user_time (user_id, create_time),
     KEY idx_module (module)
@@ -148,38 +151,39 @@ ON DUPLICATE KEY UPDATE username = username;
 -- ============================================================
 CREATE TABLE IF NOT EXISTS `t_activity_audit_log`
 (
-    id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
-    activity_id   BIGINT UNSIGNED NOT NULL COMMENT '活动ID',
-    action        TINYINT         NOT NULL COMMENT '动作 1=提交 2=通过 3=驳回 4=上线 5=下线 6=重新编辑',
-    from_status   TINYINT         NOT NULL COMMENT '流转前状态',
-    to_status     TINYINT         NOT NULL COMMENT '流转后状态',
-    opinion       VARCHAR(500)             DEFAULT NULL COMMENT '审批意见',
-    auditor_id    BIGINT UNSIGNED NOT NULL COMMENT '操作人ID',
-    deleted       TINYINT         NOT NULL DEFAULT 0 COMMENT '逻辑删除',
-    create_time   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    update_time   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
+    activity_id BIGINT UNSIGNED NOT NULL COMMENT '活动ID',
+    action      TINYINT         NOT NULL COMMENT '动作 1=提交 2=通过 3=驳回 4=上线 5=下线 6=重新编辑',
+    from_status TINYINT         NOT NULL COMMENT '流转前状态',
+    to_status   TINYINT         NOT NULL COMMENT '流转后状态',
+    opinion     VARCHAR(500)             DEFAULT NULL COMMENT '审批意见',
+    auditor_id  BIGINT UNSIGNED NOT NULL COMMENT '操作人ID',
+    deleted     TINYINT         NOT NULL DEFAULT 0 COMMENT '逻辑删除',
+    create_time DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
     KEY idx_activity_id (activity_id),
     KEY idx_auditor_time (auditor_id, create_time)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT '活动审批流水表';
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT '活动审批流水表';
 -- ============================================================
 -- 7. 优惠券领取结果消息通知记录表
 -- ============================================================
 CREATE TABLE IF NOT EXISTS `t_coupon_received_message`
 (
-    id             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
-    coupon_id      BIGINT UNSIGNED NOT NULL COMMENT '券记录ID',
-    activity_id    BIGINT UNSIGNED NOT NULL COMMENT '活动ID',
-    user_id        BIGINT UNSIGNED          DEFAULT NULL COMMENT '用户ID',
-    coupon_code    VARCHAR(200)                     COMMENT '券码',
-    receive_time   DATETIME                 DEFAULT NULL COMMENT '领取时间',
-    status         TINYINT         NOT NULL DEFAULT 0 COMMENT '状态 0=待重发 1=已成功 2=已放弃',
-    retry_count    INT             NOT NULL DEFAULT 0 COMMENT '已重试次数',
-    next_retry_time DATETIME                DEFAULT NULL COMMENT '下次重试时间',
-    create_time    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    update_time    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    id              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
+    coupon_id       BIGINT UNSIGNED NOT NULL COMMENT '券记录ID',
+    activity_id     BIGINT UNSIGNED NOT NULL COMMENT '活动ID',
+    user_id         BIGINT UNSIGNED          DEFAULT NULL COMMENT '用户ID',
+    coupon_code     VARCHAR(200) COMMENT '券码',
+    receive_time    DATETIME                 DEFAULT NULL COMMENT '领取时间',
+    status          TINYINT         NOT NULL DEFAULT 0 COMMENT '状态 0=待重发 1=已成功 2=已放弃',
+    retry_count     INT             NOT NULL DEFAULT 0 COMMENT '已重试次数',
+    next_retry_time DATETIME                 DEFAULT NULL COMMENT '下次重试时间',
+    create_time     DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time     DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
-    KEY idx_status_retry (status, next_retry_time)      -- ★ 定时任务按这个扫
+    KEY idx_status_retry (status, next_retry_time) -- ★ 定时任务按这个扫
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4 COMMENT '优惠券领取结果消息通知记录表';
 -- 【为什么幂等键选 coupon_id 而不是 msgId】
@@ -193,7 +197,7 @@ CREATE TABLE IF NOT EXISTS `t_coupon_received_message`
 
 CREATE TABLE IF NOT EXISTS `t_coupon_notify_log`
 (
-    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
+    id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
     coupon_id     BIGINT UNSIGNED NOT NULL COMMENT '券ID —— ★幂等键',
     user_id       BIGINT UNSIGNED          DEFAULT NULL COMMENT '用户ID',
     coupon_code   VARCHAR(64)              DEFAULT NULL COMMENT '券码',
