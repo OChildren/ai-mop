@@ -4,6 +4,8 @@ import com.aimop.ai.model.LlmMessage;
 import com.aimop.ai.model.LlmRequest;
 import com.aimop.ai.model.LlmResult;
 import com.aimop.ai.provider.LlmProvider;
+import com.aimop.common.exception.BizException;
+import com.aimop.common.result.ResultCode;
 import com.aimop.entity.AiGeneration;
 import com.aimop.enums.AiTaskStatus;
 import com.aimop.mapper.AiGenerationMapper;
@@ -45,11 +47,28 @@ public class AiGenerationServiceImpl implements AiGenerationService {
         //  初始化状态为待执行
         aiGeneration.setStatus(AiTaskStatus.PENDING.getCode());
         aiGenerationMapper.insert(aiGeneration);
-        aiTaskExecutor.execute(() -> runTask(taskNo));
+        String traceId = MDC.get("traceId");
+        aiTaskExecutor.execute(() -> runTask(taskNo, traceId));
         return taskNo;
     }
 
-    private void runTask(String taskNo) {
+    @Override
+    public AiGeneration query(String taskNo, Long userId) {
+        LambdaQueryWrapper<AiGeneration> wrapper = new LambdaQueryWrapper<>();
+        AiGeneration aiGeneration = aiGenerationMapper.selectOne(wrapper
+                .eq(AiGeneration::getTaskNo, taskNo)
+                .eq(AiGeneration::getUserId, userId)
+        );
+        if (aiGeneration == null){
+            throw new BizException(ResultCode.AI_TASK_NOT_FOUND, "根据userId=["+userId+"] taskNo=["+taskNo+"] 未查询到相关任务");
+        }
+        return aiGeneration;
+    }
+
+    private void runTask(String taskNo,String traceId) {
+        if (traceId != null){
+            MDC.put("traceId", traceId);
+        }
         //  记录开始时间戳
         long start = System.currentTimeMillis();
         try {
@@ -78,7 +97,7 @@ public class AiGenerationServiceImpl implements AiGenerationService {
                     .eq(AiGeneration::getTaskNo, taskNo)
                     .eq(AiGeneration::getStatus, AiTaskStatus.RUNNING.getCode())
                     .set(AiGeneration::getStatus, AiTaskStatus.SUCCESS.getCode())
-                    .set(AiGeneration::getDurationMs, System.currentTimeMillis() - start)
+                    .set(AiGeneration::getDurationMs, (int) (System.currentTimeMillis() - start))
                     .set(AiGeneration::getContent, result.content())
                     .set(AiGeneration::getPromptTokens, result.promptTokens())
                     .set(AiGeneration::getTotalTokens, result.totalTokens())
@@ -92,8 +111,10 @@ public class AiGenerationServiceImpl implements AiGenerationService {
                     .eq(AiGeneration::getStatus, AiTaskStatus.RUNNING.getCode())
                     .set(AiGeneration::getStatus, AiTaskStatus.FAILED.getCode())
                     .set(AiGeneration::getErrorMsg, msg.length() > 1000 ? msg.substring(0, 1000) : msg)
-                    .set(AiGeneration::getDurationMs, System.currentTimeMillis() - start)
+                    .set(AiGeneration::getDurationMs, (int) (System.currentTimeMillis() - start))
             );
+        }finally {
+            MDC.remove("traceId");
         }
     }
 }
