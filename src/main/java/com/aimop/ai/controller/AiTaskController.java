@@ -2,6 +2,9 @@ package com.aimop.ai.controller;
 
 import com.aimop.ai.model.AiTaskVO;
 import com.aimop.ai.model.SubmitRequest;
+import com.aimop.ai.rag.DocumentChunk;
+import com.aimop.ai.rag.DocumentDto;
+import com.aimop.ai.rag.splitter.ChunkSplitter;
 import com.aimop.common.result.Result;
 import com.aimop.entity.AiGeneration;
 import com.aimop.enums.AiTaskStatus;
@@ -12,6 +15,8 @@ import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @Slf4j
 @RestController
 @RequestMapping("/api/ai/task")
@@ -19,6 +24,8 @@ public class AiTaskController {
 
     @Resource
     private AiGenerationService aiGenerationService;
+    @Resource
+    private ChunkSplitter chunkSplitter;
 
     @PostMapping
     public Result<String> submit(@Valid @RequestBody SubmitRequest submitRequest) {
@@ -43,4 +50,11 @@ public class AiTaskController {
                 )
         );
     }
+
+    @PostMapping("/split")
+    public Result<List<DocumentChunk>> split(@RequestBody DocumentDto dto){
+        return Result.success(chunkSplitter.split(dto.getDocId(), dto.getSource(), dto.getText()));
+    }
+
+
 }
