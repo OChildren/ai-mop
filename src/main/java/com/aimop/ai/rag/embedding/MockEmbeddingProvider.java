@@ -1,0 +1,53 @@
+package com.aimop.ai.rag.embedding;
+
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+
+import java.util.Random;
+
+@Slf4j
+@Component
+public class MockEmbeddingProvider implements EmbeddingProvider {
+
+    private static final int DIM = 128;
+
+
+    @Override
+    public int dimension() {
+        return DIM;
+    }
+
+    @Override
+    public float[] embed(String text) {
+        //  为空时固定为空向量
+        float[] resultFloats = new float[DIM];
+        if (text == null || text.isBlank()) {
+            return resultFloats;
+        }
+        //  用确定性哈希填满 DIM 个浮点分量（同样的文本必须得到同样的数组）
+        Random random = new Random(text.hashCode());
+        for (int i = 0; i < DIM; i++) {
+            resultFloats[i] = random.nextFloat() * 2 - 1;
+        }
+        //  归一化处理:分量/模长 模长=各个分量平方和开根号
+        //  先算模长
+        double sum = 0.0;
+        for (float f : resultFloats) {
+            sum += (double) f * f;
+        }
+        //  这是模长
+        double norm =  Math.sqrt(sum);
+        if (norm == 0.0) {
+            return resultFloats;
+        }
+        for (int i = 0; i < DIM; i++) {
+            resultFloats[i] = resultFloats[i] / (float) norm;
+        }
+        return resultFloats;
+    }
+
+    @Override
+    public String name() {
+        return "mock";
+    }
+}

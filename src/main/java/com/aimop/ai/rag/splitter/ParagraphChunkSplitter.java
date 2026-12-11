@@ -7,6 +7,7 @@ import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 @Slf4j
@@ -14,6 +15,12 @@ import java.util.List;
 public class ParagraphChunkSplitter implements ChunkSplitter {
 
     private static final int MAX_SIZE = 500;
+
+    /** 相邻块的重叠上限：下一块开头重复上一块尾部的若干完整单元 */
+    private static final int OVERLAP = 80;
+
+    /** 重叠区不能超过半块，否则下一块一半以上是复制内容，两块向量几乎相同 */
+    private static final int MAX_CARRY_SIZE = MAX_SIZE / 2;
 
     /** 段落边界，优先于句子边界 */
     private static final String PARAGRAPH_DELIMITER = "\n\n";
@@ -39,28 +46,69 @@ public class ParagraphChunkSplitter implements ChunkSplitter {
 
         List<String> units = toUnits(normalize(text));
         List<DocumentChunk> chunks = new ArrayList<>();
-        StringBuilder buffer = new StringBuilder();
+        // 本块已装入的单元：保留单元边界，才能按边界裁出 overlap
+        List<String> current = new ArrayList<>();
+        int currentLen = 0;
         int seq = 0;
 
         for (String unit : units) {
             if (unit.isEmpty()) {
                 continue;
             }
-            // 装不下就先落一块，再把当前单元放进清空后的 buffer
-            if (buffer.length() > 0 && buffer.length() + unit.length() > MAX_SIZE) {
-                chunks.add(buildChunk(docId, source, seq++, buffer));
-                buffer.setLength(0);
+            // 装不下就先落一块，再裁出尾部单元作为下一块的开头
+            if (currentLen > 0 && currentLen + unit.length() > MAX_SIZE) {
+                chunks.add(buildChunk(docId, source, seq++, current));
+                current = carryOver(current, unit.length());
+                currentLen = sumLength(current);
             }
-            buffer.append(unit);
+            // 必须在 if 外面：flush 之后当前单元一定要装进新块
+            current.add(unit);
+            currentLen += unit.length();
         }
-        if (buffer.length() > 0) {
-            chunks.add(buildChunk(docId, source, seq, buffer));
+        if (!current.isEmpty()) {
+            chunks.add(buildChunk(docId, source, seq, current));
         }
         return chunks;
     }
 
-    private DocumentChunk buildChunk(String docId, String source, int seq, StringBuilder buffer) {
-        return new DocumentChunk(docId + "#" + seq, docId, source, seq, buffer.toString());
+    /**
+     * 从 current 尾部裁出若干完整单元，作为下一块的开头。
+     * 三条约束：下一块不能超重、重叠区不超过半块、只按单元边界裁。
+     */
+    private List<String> carryOver(List<String> current, int nextUnitLen) {
+        List<String> carry = new ArrayList<>();
+        int total = 0;
+        for (int i = current.size() - 1; i >= 0; i--) {
+            String unit = current.get(i);
+            int len = unit.length();
+            // 加上这个单元后：下一块会超重，或者重叠区会超过半块
+            if (total + len + nextUnitLen > MAX_SIZE || total + len > MAX_CARRY_SIZE) {
+                break;
+            }
+            carry.add(unit);
+            total += len;
+            if (total >= OVERLAP) {
+                break;
+            }
+        }
+        // 上面是倒序收集，还原成原文顺序
+        Collections.reverse(carry);
+        return carry;
+    }
+
+    private int sumLength(List<String> units) {
+        int total = 0;
+        for (String unit : units) {
+            total += unit.length();
+        }
+        return total;
+    }
+
+    /**
+     * 块内容 = 单元按原文顺序直接拼接（单元已 strip，段落换行不再保留）
+     */
+    private DocumentChunk buildChunk(String docId, String source, int seq, List<String> units) {
+        return new DocumentChunk(docId + "#" + seq, docId, source, seq, String.join("", units));
     }
 
     /**
@@ -74,24 +122,55 @@ public class ParagraphChunkSplitter implements ChunkSplitter {
     }
 
     /**
-     * 按语义边界把文本切成不超过 MAX_SIZE 的单元，顺序与原文一致
+     * 按语义边界切成「段落级 / 句子级」的细单元，顺序与原文一致。
+     * 这里不再攒到 MAX_SIZE —— 打包是 split 的职责，单元越细，overlap 才有东西可裁。
      */
     private List<String> toUnits(String text) {
         List<String> units = new ArrayList<>();
-        String remaining = text;
-
-        while (remaining.length() > MAX_SIZE) {
-            int cut = findCutPoint(remaining);
-            String unit = remaining.substring(0, cut).strip();
-            if (!unit.isEmpty()) {
-                units.add(unit);
+        for (String block : text.split("\n\n")) {
+            String paragraph = block.strip();
+            if (paragraph.isEmpty()) {
+                continue;
             }
-            remaining = remaining.substring(cut);
-        }
-        if (!remaining.isBlank()) {
-            units.add(remaining.strip());
+            // 段落不长，整段作为一个单元
+            if (paragraph.length() <= MAX_SIZE) {
+                units.add(paragraph);
+                continue;
+            }
+            // 段落超长，按句子切开
+            int start = 0;
+            for (int i = 0; i < paragraph.length(); i++) {
+                if (isSentenceEnd(paragraph.charAt(i))) {
+                    addUnit(units, paragraph.substring(start, i + 1));
+                    start = i + 1;
+                }
+            }
+            addUnit(units, paragraph.substring(start));
         }
         return units;
+    }
+
+    /**
+     * 收下一个单元；单句仍然超过 MAX_SIZE（无标点的长文本）时硬切兜底
+     */
+    private void addUnit(List<String> units, String raw) {
+        String unit = raw.strip();
+        while (unit.length() > MAX_SIZE) {
+            int cut = findCutPoint(unit);
+            String head = unit.substring(0, cut).strip();
+            if (!head.isEmpty()) {
+                units.add(head);
+            }
+            unit = unit.substring(cut).strip();
+        }
+        if (!unit.isEmpty()) {
+            units.add(unit);
+        }
+    }
+
+    private boolean isSentenceEnd(char c) {
+        return c == '。' || c == '！' || c == '？' || c == '；' || c == '\n'
+                || c == '.' || c == '!' || c == '?' || c == ';';
     }
 
     /**
