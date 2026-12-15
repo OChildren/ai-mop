@@ -82,8 +82,8 @@ jwt:
   # 不提供默认值：缺少环境变量时直接启动失败，避免把默认密钥带进公开仓库
   secret: ${JWT_SECRET}
   access-token-expire: 600000
-#  测试token过期时用到的 配置过期时间
-#  access-token-expire: 2000
+  #  测试token过期时用到的 配置过期时间
+  #  access-token-expire: 2000
   refresh-token-expire: 604800000
   white-list: /api/auth/login,/api/auth/logout,/api/auth/refresh
   redis-blacklist-key: 'jwt:blacklist:'
@@ -105,3 +105,14 @@ mq:
   # ⚠️ 生产环境必须保持 false
   fail-inject:
     enabled: false
+
+#llm相关配置内容
+llm:
+  # mock | openai-compatible；默认 mock，保证现有接口行为不变
+  provider: ${LLM_PROVIDER:mock}
+  base-url: ${LLM_BASE_URL:https://api.deepseek.com/v1}
+  api-key: ${LLM_API_KEY:}
+  # 仅 RagAskService 读取，用于构造 LlmRequest（Provider 只透传 request.model()）
+  model: ${LLM_MODEL:deepseek-flash}
+  connect-timeout-ms: 3000
+  read-timeout-ms: 30000

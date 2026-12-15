@@ -8,20 +8,21 @@ import java.util.List;
 
 /**
  * 一次调用输入
- * @param model
- * @param messages
- * @param temperature
+ *
+ * @param model       模型
+ * @param messages    消息
+ * @param temperature 随机性
  */
 public record LlmRequest(String model, List<LlmMessage> messages, Double temperature) {
 
-    public LlmRequest{
-        if (messages == null || messages.isEmpty()){
+    public LlmRequest {
+        if (messages == null || messages.isEmpty()) {
             throw new BizException(ResultCode.PARAM_INVALID, "message参数不能为空");
         }
-        if (temperature == null){
+        if (temperature == null) {
             throw new BizException(ResultCode.PARAM_INVALID, "temperature参数不能为空");
         }
-        if (StringUtil.isEmpty(model)){
+        if (StringUtil.isEmpty(model)) {
             throw new BizException(ResultCode.PARAM_INVALID, "model参数不能为空");
         }
     }

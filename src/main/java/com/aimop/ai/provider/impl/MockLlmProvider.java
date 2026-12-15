@@ -7,6 +7,7 @@ import com.aimop.ai.model.StreamChunk;
 import com.aimop.ai.provider.LlmProvider;
 import com.aimop.common.exception.BizException;
 import com.aimop.common.result.ResultCode;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Component;
 
@@ -14,6 +15,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 @Component
+@ConditionalOnProperty(name = "llm.provider", havingValue = "mock", matchIfMissing = true)
 public class MockLlmProvider implements LlmProvider {
     @Override
     public LlmResult chat(LlmRequest request) {
