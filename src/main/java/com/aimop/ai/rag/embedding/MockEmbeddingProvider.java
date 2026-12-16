@@ -1,12 +1,14 @@
 package com.aimop.ai.rag.embedding;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.util.Random;
 
 @Slf4j
 @Component
+@ConditionalOnProperty(name="embedding.provider", havingValue="mock", matchIfMissing=true)
 public class MockEmbeddingProvider implements EmbeddingProvider {
 
     private static final int DIM = 128;

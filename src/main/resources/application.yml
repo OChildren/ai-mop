@@ -116,3 +116,12 @@ llm:
   model: ${LLM_MODEL:deepseek-flash}
   connect-timeout-ms: 3000
   read-timeout-ms: 30000
+#embedding相关配置内容
+embedding:
+  provider: ${EMBEDDING_PROVIDER:mock}
+  base-url: ${EMBEDDING_BASE_URL:https://api.siliconflow.cn/v1}
+  api-key: ${EMBEDDING_API_KEY:}
+  model: ${EMBEDDING_MODEL:BAAI/bge-m3}
+  dimensions: 1024
+  connect-timeout-ms: 3000
+  read-timeout-ms: 30000
