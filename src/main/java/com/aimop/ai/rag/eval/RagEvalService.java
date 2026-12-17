@@ -13,7 +13,7 @@ import java.util.stream.Collectors;
 public class RagEvalService {
 
     private static final int TOP_K = 3;
-    private static final int ANSWER_PREVIEW_LIMIT = 100;
+    private static final int ANSWER_PREVIEW_LIMIT = 300;
     private final RagAskService ragAskService;
     private final VectorStore vectorStore;
 
