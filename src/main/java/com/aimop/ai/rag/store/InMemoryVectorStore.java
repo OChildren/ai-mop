@@ -85,4 +85,18 @@ public class InMemoryVectorStore implements VectorStore {
     public int size() {
         return entries.size();
     }
+
+    @Override
+    public String contentOf(String chunkId) {
+        if (chunkId == null) {
+            return "";
+        }
+        for (Entry e : entries) {
+            if (chunkId.equals(e.chunk().chunkId())) {
+                return e.chunk().content();
+            }
+        }
+        return "";
+    }
+
 }

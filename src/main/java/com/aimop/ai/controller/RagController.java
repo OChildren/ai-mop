@@ -1,6 +1,8 @@
 package com.aimop.ai.controller;
 
 import com.aimop.ai.rag.ask.RagAskService;
+import com.aimop.ai.rag.eval.EvalReport;
+import com.aimop.ai.rag.eval.RagEvalService;
 import com.aimop.ai.rag.ingest.DocumentLibraryService;
 import com.aimop.ai.rag.model.IngestResult;
 import com.aimop.ai.rag.model.RagAskRequest;
@@ -20,6 +22,8 @@ public class RagController {
     private RagAskService ragAskService;
     @Resource
     private DocumentLibraryService documentLibraryService;
+    @Resource
+    private RagEvalService ragEvalService;
 
     @PostMapping("/ask")
     public Result<RagAskResponse> ask(@RequestBody RagAskRequest request) {
@@ -31,5 +35,8 @@ public class RagController {
         return Result.success(documentLibraryService.ingestAll());
     }
 
-
+    @PostMapping("/eval")
+    public Result<EvalReport> eval() {
+        return Result.success(ragEvalService.run());
+    }
 }

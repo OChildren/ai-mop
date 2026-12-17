@@ -24,4 +24,14 @@ public interface VectorStore {
     List<SearchHit> search(float[] queryVector, int k);
 
     int size();
+
+    /**
+     * 按 chunkId 取块正文，评测判分用；找不到返回空串
+     *
+     * @param chunkId 块编号
+     * @return 块正文，未找到返回 ""
+     */
+    String contentOf(String chunkId);
+
+    
 }
