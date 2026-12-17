@@ -125,3 +125,6 @@ embedding:
   dimensions: 1024
   connect-timeout-ms: 3000
   read-timeout-ms: 30000
+
+rag:
+  docs-dir: ${RAG_DOCS_DIR:docs}
