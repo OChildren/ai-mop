@@ -128,3 +128,5 @@ embedding:
 
 rag:
   docs-dir: ${RAG_DOCS_DIR:docs}
+  retrieval:
+    mode: ${RAG_RETRIEVAL_MODE:hybrid}
