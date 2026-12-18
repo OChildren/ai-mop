@@ -33,5 +33,11 @@ public interface VectorStore {
      */
     String contentOf(String chunkId);
 
-    
+
+    /**
+     * 返回库中全部块（拷贝），供关键词检索遍历；空库返回空 List
+     */
+    List<DocumentChunk> chunks();
+
+
 }

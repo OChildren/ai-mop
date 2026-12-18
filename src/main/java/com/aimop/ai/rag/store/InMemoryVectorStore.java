@@ -99,4 +99,13 @@ public class InMemoryVectorStore implements VectorStore {
         return "";
     }
 
+    @Override
+    public List<DocumentChunk> chunks() {
+        List<DocumentChunk> chunks = new ArrayList<>();
+        for (Entry e : entries){
+            chunks.add(e.chunk);
+        }
+        return chunks;
+    }
+
 }
