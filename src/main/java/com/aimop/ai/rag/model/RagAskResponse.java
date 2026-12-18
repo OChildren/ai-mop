@@ -15,6 +15,12 @@ public record RagAskResponse(
         int completionTokens,
         boolean degraded
 ) {
-    public record Hit(String chunkId, String source, double score) {
+    public record Hit(
+            String chunkId,   // 块编号，白名单比对用
+            String source,    // 来源文件名（带 .md）
+            double score,     // 检索分：vector=余弦 / keyword=BM25 / hybrid=RRF
+            int seq,          // 该文档内第几块，从 0 开始
+            String content    // 块正文全文（切片器保证 ≤500 字，不截断）
+    ) {
     }
 }

@@ -72,7 +72,13 @@ public class RagAskService {
         if (hits != null && !hits.isEmpty()) {
             for (SearchHit s : hits) {
                 allowedIds.add(s.documentChunk().chunkId());
-                resultHits.add(new RagAskResponse.Hit(s.documentChunk().chunkId(), s.documentChunk().source(), s.score()));
+                resultHits.add(new RagAskResponse.Hit(
+                        s.documentChunk().chunkId(),
+                        s.documentChunk().source(),
+                        s.score(),
+                        s.documentChunk().seq(),
+                        s.documentChunk().content()
+                ));
             }
         }
         List<String> validIds = answer.validCitations(allowedIds);
