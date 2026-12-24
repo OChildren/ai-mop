@@ -130,3 +130,15 @@ rag:
   docs-dir: ${RAG_DOCS_DIR:docs}
   retrieval:
     mode: ${RAG_RETRIEVAL_MODE:hybrid}
+  rerank:
+    enabled: ${RAG_RERANK_ENABLED:false}
+    candidate-k: ${RAG_RERANK_CANDIDATE_K:20}
+
+rerank:
+  base-url: ${RERANK_BASE_URL:https://api.siliconflow.cn/v1}
+  api-key: ${RERANK_API_KEY:${EMBEDDING_API_KEY:}}
+  model: ${RERANK_MODEL:BAAI/bge-reranker-v2-m3}
+  connect-timeout-ms: 3000
+  read-timeout-ms: 30000
+
+
