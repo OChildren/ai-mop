@@ -13,7 +13,11 @@ import java.util.List;
  * @param messages    消息
  * @param temperature 随机性
  */
-public record LlmRequest(String model, List<LlmMessage> messages, Double temperature) {
+public record LlmRequest(String model, List<LlmMessage> messages, Double temperature, List<LlmTool> tools) {
+
+    public LlmRequest(String model, List<LlmMessage> messages, Double temperature) {
+        this(model, messages, temperature, null);
+    }
 
     public LlmRequest {
         if (messages == null || messages.isEmpty()) {
