@@ -26,7 +26,7 @@ public class EchoTool implements AgentTool{
     @Override
     public String execute(Map<String, Object> args) {
         if (args == null || args.isEmpty()){
-            return "参数缺失：text";
+            return "参数缺失：text（需要非空字符串）";
         }
         Object text = args.get("text");
         if (text == null || String.valueOf(text).isBlank()){

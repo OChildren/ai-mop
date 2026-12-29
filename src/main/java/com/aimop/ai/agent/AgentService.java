@@ -4,27 +4,25 @@ import com.aimop.ai.agent.model.AgentAskRequest;
 import com.aimop.ai.agent.model.AgentAskResponse;
 import com.aimop.ai.agent.tool.AgentTool;
 import com.aimop.ai.agent.tool.ToolRegistry;
-import com.aimop.ai.model.LlmMessage;
-import com.aimop.ai.model.LlmRequest;
-import com.aimop.ai.model.LlmResult;
-import com.aimop.ai.model.LlmTool;
-import com.aimop.ai.model.LlmToolCall;
+import com.aimop.ai.model.*;
 import com.aimop.ai.provider.LlmProvider;
 import com.aimop.common.exception.BizException;
 import com.aimop.common.result.ResultCode;
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 /**
  * 工具调用编排：模型给意图 → 后端执行 → 结果回灌 → 模型给答案。
  * D1 只跑一圈工具，不做循环（循环是 D3）。
  */
+@Slf4j
 @Service
 public class AgentService {
 
@@ -55,8 +53,13 @@ public class AgentService {
 
         //  1. 工具清单：AgentTool 只交出 name/description/parametersSchema，execute 不进清单
         List<LlmTool> tools = new ArrayList<>();
+        Set<String> visible = new HashSet<>();
+        List<String> allowedTools = request.allowedTools();
         for (AgentTool tool : toolRegistry.definitions()) {
-            tools.add(new LlmTool(tool.name(), tool.description(), tool.parametersSchema()));
+            if (allowedTools == null || allowedTools.contains(tool.name())) {
+                tools.add(new LlmTool(tool.name(), tool.description(), tool.parametersSchema()));
+                visible.add(tool.name());
+            }
         }
 
         //  2. 第一轮：带工具问模型，拿调用意图
@@ -81,7 +84,7 @@ public class AgentService {
         messages.add(LlmMessage.assistantToolCalls(first.toolCalls(), first.content()));
         List<AgentAskResponse.ToolCallTrace> traces = new ArrayList<>();
         for (LlmToolCall call : first.toolCalls()) {
-            String result = executeTool(call);
+            String result = executeTool(call, visible);
             messages.add(LlmMessage.tool(call.id(), result));
             traces.add(new AgentAskResponse.ToolCallTrace(
                     call.id(), call.name(), call.arguments(), result
@@ -103,28 +106,59 @@ public class AgentService {
     /**
      * 真正执行一个工具。任何一步失败都转成可读文本回灌，不许抛异常。
      */
-    private String executeTool(LlmToolCall call) {
+    private String executeTool(LlmToolCall call, Set<String> visible) {
+        if (!visible.contains(call.name())){
+            return "工具不可用：" + call.name() + "。可用工具：" + visible;
+        }
         AgentTool tool = toolRegistry.get(call.name());
         if (tool == null) {
-            List<String> names = new ArrayList<>();
-            for (AgentTool t : toolRegistry.definitions()) {
-                names.add(t.name());
-            }
-            return "工具不存在：" + call.name() + "。可用工具：" + names;
+            return "工具不存在：" + call.name() + "。可用工具：" + visible;
         }
 
         Map<String, Object> args;
         try {
-            args = objectMapper.readValue(call.arguments(), new TypeReference<Map<String, Object>>() {
+            args = objectMapper.readValue(call.arguments(), new TypeReference<>() {
             });
         } catch (Exception e) {
             return "参数解析失败，arguments 不是合法JSON对象：" + call.arguments();
         }
-
+        String error = validateRequired(tool, args);
+        if (error != null) {
+            return error;
+        }
         try {
             return tool.execute(args);
         } catch (Exception e) {
             return "工具执行异常：" + e.getMessage();
         }
     }
+
+    /**
+     * 按工具 schema 的 required 数组做通用必填校验。
+     * 返回 null 表示放行；返回文本表示错误，直接当 tool 结果回灌。
+     */
+    private String validateRequired(AgentTool tool, Map<String, Object> args) {
+        try {
+            JsonNode schema = objectMapper.readTree(tool.parametersSchema());
+            JsonNode required = schema.at("/required");
+            if (required == null || !required.isArray() || required.isEmpty()) {
+                return null;
+            }
+            for (JsonNode a : required) {
+                String text = a.asText();
+                if (args == null || !args.containsKey(text) || args.get(text) == null) {
+                    return "参数缺失：" + text + "（必填）";
+                }
+                Object value = args.get(text);
+                if (String.valueOf(value).isBlank()) {
+                    return "参数缺失：" + text + "（必填）";
+                }
+            }
+            return null;
+        } catch (Exception e) {
+            log.warn("traceId={} | 工具参数说明不合法：{} | 异常信息:{}", MDC.get("traceId"), tool.name(), e.getMessage(), e);
+            return "工具参数说明不合法：" + tool.name();
+        }
+    }
+
 }
