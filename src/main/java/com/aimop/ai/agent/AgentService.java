@@ -20,11 +20,16 @@ import java.util.*;
 
 /**
  * 工具调用编排：模型给意图 → 后端执行 → 结果回灌 → 模型给答案。
- * D1 只跑一圈工具，不做循环（循环是 D3）。
+ * 加入循环调用,设置最大模型调用次数为MAX_STEPS
  */
 @Slf4j
 @Service
 public class AgentService {
+
+    /**
+     * 最多多少次模型调用（含最后给答案那一轮），不是工具调用次数
+     */
+    private static final int MAX_STEPS = 5;
 
     private static final String SYSTEM_PROMPT =
             "你是一个可以使用工具的助手。需要查数据或执行动作时调用工具，不需要就直接回答。";
@@ -34,6 +39,7 @@ public class AgentService {
     private final LlmProvider llmProvider;
     private final ObjectMapper objectMapper;
     private final String model;
+
 
     public AgentService(ToolRegistry toolRegistry,
                         LlmProvider llmProvider,
@@ -62,44 +68,56 @@ public class AgentService {
             }
         }
 
-        //  2. 第一轮：带工具问模型，拿调用意图
+        //  初始化 messages，跨轮累积
         List<LlmMessage> messages = new ArrayList<>();
         messages.add(LlmMessage.system(SYSTEM_PROMPT));
         messages.add(LlmMessage.user(question));
-        LlmResult first = llmProvider.chat(new LlmRequest(model, messages, TEMPERATURE, tools));
 
-        //  模型没调工具，直接回答
-        if (!first.hasToolCalls()) {
-            return new AgentAskResponse(
-                    first.content(),
-                    List.of(),
-                    first.model(),
-                    first.promptTokens(),
-                    first.completionTokens(),
-                    first.degraded()
-            );
-        }
-
-        //  3. 追加 assistant(tool_calls)，再逐个执行工具、回灌 tool 消息
-        messages.add(LlmMessage.assistantToolCalls(first.toolCalls(), first.content()));
+        //  3. 循环累计量：每一轮的结果都要并进来
         List<AgentAskResponse.ToolCallTrace> traces = new ArrayList<>();
-        for (LlmToolCall call : first.toolCalls()) {
-            String result = executeTool(call, visible);
-            messages.add(LlmMessage.tool(call.id(), result));
-            traces.add(new AgentAskResponse.ToolCallTrace(
-                    call.id(), call.name(), call.arguments(), result
-            ));
-        }
+        //  调用模型次数
+        int steps = 0;
+        int promptTokens = 0;
+        int completionTokens = 0;
+        boolean degraded = false;
+        String responseModel = model;
+        for (int step = 1; step <= MAX_STEPS; step++) {
+            LlmResult chatResult = llmProvider.chat(new LlmRequest(model, messages, TEMPERATURE, tools));
+            steps++;
+            responseModel = chatResult.model();
+            promptTokens += chatResult.promptTokens();
+            completionTokens += chatResult.completionTokens();
+            degraded = chatResult.degraded() || degraded;
+            //  模型没有调用工具
+            if (!chatResult.hasToolCalls()) {
+                return new AgentAskResponse(
+                        chatResult.content(),
+                        traces,
+                        responseModel,
+                        promptTokens,
+                        completionTokens,
+                        degraded,
+                        steps,
+                        AgentAskResponse.StopReason.ANSWERED
+                );
+            }
+            messages.add(LlmMessage.assistantToolCalls(chatResult.toolCalls(), chatResult.content()));
+            for (LlmToolCall call : chatResult.toolCalls()) {
+                String toolResult = executeTool(call, visible);
+                messages.add(LlmMessage.tool(call.id(), toolResult));
+                traces.add(new AgentAskResponse.ToolCallTrace(call.id(), call.name(), call.arguments(), toolResult));
+            }
 
-        //  4. 第二轮：messages 里已有 tool_calls + tool 结果；必须继续带 tools，否则接口 400
-        LlmResult second = llmProvider.chat(new LlmRequest(model, messages, TEMPERATURE, tools));
+        }
         return new AgentAskResponse(
-                second.content(),
+                "已达模型最大调用次数,暂未得出明确结果",
                 traces,
-                second.model(),
-                first.promptTokens() + second.promptTokens(),
-                first.completionTokens() + second.completionTokens(),
-                first.degraded() || second.degraded()
+                responseModel,
+                promptTokens,
+                completionTokens,
+                degraded,
+                steps,
+                AgentAskResponse.StopReason.MAX_STEPS
         );
     }
 
@@ -107,7 +125,7 @@ public class AgentService {
      * 真正执行一个工具。任何一步失败都转成可读文本回灌，不许抛异常。
      */
     private String executeTool(LlmToolCall call, Set<String> visible) {
-        if (!visible.contains(call.name())){
+        if (!visible.contains(call.name())) {
             return "工具不可用：" + call.name() + "。可用工具：" + visible;
         }
         AgentTool tool = toolRegistry.get(call.name());
