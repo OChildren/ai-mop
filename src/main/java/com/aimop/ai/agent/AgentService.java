@@ -8,6 +8,9 @@ import com.aimop.ai.model.*;
 import com.aimop.ai.provider.LlmProvider;
 import com.aimop.common.exception.BizException;
 import com.aimop.common.result.ResultCode;
+import com.aimop.entity.AgentStepTrace;
+import com.aimop.mapper.AgentStepTraceMapper;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -38,16 +41,18 @@ public class AgentService {
     private final ToolRegistry toolRegistry;
     private final LlmProvider llmProvider;
     private final ObjectMapper objectMapper;
+    private final AgentStepTraceMapper agentStepTraceMapper;
     private final String model;
 
 
     public AgentService(ToolRegistry toolRegistry,
                         LlmProvider llmProvider,
-                        ObjectMapper objectMapper,
+                        ObjectMapper objectMapper, AgentStepTraceMapper agentStepTraceMapper,
                         @Value("${llm.model}") String model) {
         this.toolRegistry = toolRegistry;
         this.llmProvider = llmProvider;
         this.objectMapper = objectMapper;
+        this.agentStepTraceMapper = agentStepTraceMapper;
         this.model = model;
     }
 
@@ -82,12 +87,26 @@ public class AgentService {
         boolean degraded = false;
         String responseModel = model;
         for (int step = 1; step <= MAX_STEPS; step++) {
+            //  获取一下系统时间 以作记录
+            long chatStart = System.currentTimeMillis();
             LlmResult chatResult = llmProvider.chat(new LlmRequest(model, messages, TEMPERATURE, tools));
+            long chatCost = System.currentTimeMillis() - chatStart;
             steps++;
             responseModel = chatResult.model();
             promptTokens += chatResult.promptTokens();
             completionTokens += chatResult.completionTokens();
             degraded = chatResult.degraded() || degraded;
+            //  chat日志记录
+            AgentStepTrace chatTrace = new AgentStepTrace();
+            chatTrace.setTraceId(MDC.get("traceId"));
+            chatTrace.setQuestion(question);
+            chatTrace.setStepNo(step);
+            chatTrace.setStepType("CHAT");
+            chatTrace.setResult(chatResult.content());
+            chatTrace.setPromptTokens(chatResult.promptTokens());
+            chatTrace.setCompletionTokens(chatResult.completionTokens());
+            chatTrace.setCostMs((int) chatCost);
+            insertTrace(chatTrace);
             //  模型没有调用工具
             if (!chatResult.hasToolCalls()) {
                 return new AgentAskResponse(
@@ -103,9 +122,23 @@ public class AgentService {
             }
             messages.add(LlmMessage.assistantToolCalls(chatResult.toolCalls(), chatResult.content()));
             for (LlmToolCall call : chatResult.toolCalls()) {
+                long toolStart = System.currentTimeMillis();
                 String toolResult = executeTool(call, visible);
+                long toolCost = System.currentTimeMillis() - toolStart;
                 messages.add(LlmMessage.tool(call.id(), toolResult));
                 traces.add(new AgentAskResponse.ToolCallTrace(call.id(), call.name(), call.arguments(), toolResult));
+                //  tool日志记录
+                AgentStepTrace toolTrace = new AgentStepTrace();
+                toolTrace.setTraceId(MDC.get("traceId"));
+                toolTrace.setQuestion(question);
+                toolTrace.setStepNo(step);
+                toolTrace.setStepType("TOOL");
+                toolTrace.setToolName(call.name());
+                toolTrace.setToolCallId(call.id());
+                toolTrace.setArguments(call.arguments());
+                toolTrace.setResult(toolResult);
+                toolTrace.setCostMs((int) toolCost);
+                insertTrace(toolTrace);
             }
 
         }
@@ -120,6 +153,32 @@ public class AgentService {
                 AgentAskResponse.StopReason.MAX_STEPS
         );
     }
+
+    /**
+     * 落库失败不能影响主流程：记日志、继续跑
+     */
+    private void insertTrace(AgentStepTrace trace) {
+        try {
+            agentStepTraceMapper.insert(trace);
+        } catch (Exception e) {
+            log.warn("traceId={} | Agent步骤轨迹落库失败：{}", MDC.get("traceId"), e.getMessage(), e);
+        }
+    }
+
+    /**
+     * 按 traceId 查一次请求的完整步骤轨迹（按 id 升序）
+     */
+    public List<AgentStepTrace> listTrace(String traceId) {
+        if (traceId == null || traceId.isBlank()) {
+            throw new BizException(ResultCode.PARAM_INVALID, "traceId不能为空");
+        }
+        LambdaQueryWrapper<AgentStepTrace> wrapper = new LambdaQueryWrapper<>();
+        wrapper
+                .eq(AgentStepTrace::getTraceId, traceId)
+                .orderByAsc(AgentStepTrace::getId);
+        return agentStepTraceMapper.selectList(wrapper);
+    }
+
 
     /**
      * 真正执行一个工具。任何一步失败都转成可读文本回灌，不许抛异常。

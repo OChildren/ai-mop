@@ -246,3 +246,24 @@ CREATE TABLE IF NOT EXISTS `t_activity_touchpoint`
     KEY idx_plan_status (plan_time, status)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4 COMMENT '活动营销触达记录表（延迟消息+顺序消息）';
+
+
+-- ==================== Agent执行步骤轨迹 ====================
+CREATE TABLE IF NOT EXISTS `t_agent_trace`
+(
+    id                BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
+    trace_id          VARCHAR(64)     NOT NULL COMMENT '请求链路ID，与响应里 traceId 一致',
+    question          VARCHAR(1000)   NOT NULL COMMENT '用户问题（每行冗余，便于按问题检索）',
+    step_no           INT             NOT NULL COMMENT '第几轮模型调用（从1开始）',
+    step_type         VARCHAR(16)     NOT NULL COMMENT 'CHAT=模型调用 / TOOL=工具执行',
+    tool_name         VARCHAR(64)              DEFAULT NULL COMMENT '工具名，仅TOOL',
+    tool_call_id      VARCHAR(64)              DEFAULT NULL COMMENT '模型给的调用id，仅TOOL',
+    arguments         TEXT                     COMMENT '模型给的原始参数字符串，仅TOOL',
+    result            TEXT                     COMMENT 'CHAT=助手文本 / TOOL=工具结果',
+    prompt_tokens     INT             NOT NULL DEFAULT 0 COMMENT '输入token，仅CHAT',
+    completion_tokens INT             NOT NULL DEFAULT 0 COMMENT '输出token，仅CHAT',
+    cost_ms           INT             NOT NULL COMMENT '本步耗时毫秒',
+    create_time       DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (id),
+    KEY idx_trace (trace_id, id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT 'Agent执行步骤轨迹';
