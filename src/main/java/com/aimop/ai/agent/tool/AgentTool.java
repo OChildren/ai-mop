@@ -17,4 +17,9 @@ public interface AgentTool {
 
     // 后端真正执行，返回文本结果
     String execute(Map<String, Object> args);
+
+    /** 带消耗的执行：默认包一层 execute；内部调了模型的工具覆写它回传 token */
+    default ToolResult executeWithUsage(Map<String, Object> args) {
+        return ToolResult.text(execute(args));
+    }
 }

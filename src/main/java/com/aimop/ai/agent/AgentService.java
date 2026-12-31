@@ -4,6 +4,7 @@ import com.aimop.ai.agent.model.AgentAskRequest;
 import com.aimop.ai.agent.model.AgentAskResponse;
 import com.aimop.ai.agent.tool.AgentTool;
 import com.aimop.ai.agent.tool.ToolRegistry;
+import com.aimop.ai.agent.tool.ToolResult;
 import com.aimop.ai.model.*;
 import com.aimop.ai.provider.LlmProvider;
 import com.aimop.common.exception.BizException;
@@ -123,10 +124,10 @@ public class AgentService {
             messages.add(LlmMessage.assistantToolCalls(chatResult.toolCalls(), chatResult.content()));
             for (LlmToolCall call : chatResult.toolCalls()) {
                 long toolStart = System.currentTimeMillis();
-                String toolResult = executeTool(call, visible);
+                ToolResult toolResult = executeTool(call, visible);
                 long toolCost = System.currentTimeMillis() - toolStart;
-                messages.add(LlmMessage.tool(call.id(), toolResult));
-                traces.add(new AgentAskResponse.ToolCallTrace(call.id(), call.name(), call.arguments(), toolResult));
+                messages.add(LlmMessage.tool(call.id(), toolResult.text()));
+                traces.add(new AgentAskResponse.ToolCallTrace(call.id(), call.name(), call.arguments(), toolResult.text()));
                 //  tool日志记录
                 AgentStepTrace toolTrace = new AgentStepTrace();
                 toolTrace.setTraceId(MDC.get("traceId"));
@@ -136,9 +137,14 @@ public class AgentService {
                 toolTrace.setToolName(call.name());
                 toolTrace.setToolCallId(call.id());
                 toolTrace.setArguments(call.arguments());
-                toolTrace.setResult(toolResult);
+                toolTrace.setResult(toolResult.text());
                 toolTrace.setCostMs((int) toolCost);
+                toolTrace.setPromptTokens(toolResult.promptTokens());
+                toolTrace.setCompletionTokens(toolResult.completionTokens());
                 insertTrace(toolTrace);
+                // 工具内部如果调了模型（如 rag_search），这部分消耗并入总账
+                promptTokens += toolResult.promptTokens();
+                completionTokens += toolResult.completionTokens();
             }
 
         }
@@ -183,13 +189,13 @@ public class AgentService {
     /**
      * 真正执行一个工具。任何一步失败都转成可读文本回灌，不许抛异常。
      */
-    private String executeTool(LlmToolCall call, Set<String> visible) {
+    private ToolResult executeTool(LlmToolCall call, Set<String> visible) {
         if (!visible.contains(call.name())) {
-            return "工具不可用：" + call.name() + "。可用工具：" + visible;
+            return ToolResult.text("工具不可用：" + call.name() + "。可用工具：" + visible);
         }
         AgentTool tool = toolRegistry.get(call.name());
         if (tool == null) {
-            return "工具不存在：" + call.name() + "。可用工具：" + visible;
+            return ToolResult.text("工具不存在：" + call.name() + "。可用工具：" + visible);
         }
 
         Map<String, Object> args;
@@ -197,16 +203,16 @@ public class AgentService {
             args = objectMapper.readValue(call.arguments(), new TypeReference<>() {
             });
         } catch (Exception e) {
-            return "参数解析失败，arguments 不是合法JSON对象：" + call.arguments();
+            return ToolResult.text("参数解析失败，arguments 不是合法JSON对象：" + call.arguments());
         }
         String error = validateRequired(tool, args);
         if (error != null) {
-            return error;
+            return ToolResult.text(error);
         }
         try {
-            return tool.execute(args);
+            return tool.executeWithUsage(args);
         } catch (Exception e) {
-            return "工具执行异常：" + e.getMessage();
+            return ToolResult.text("工具执行异常：" + e.getMessage());
         }
     }
 
